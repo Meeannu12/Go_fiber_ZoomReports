@@ -29,6 +29,7 @@ func main() {
 	app := fiber.New()
 
 	config.ConnectMongo()
+	config.ConnectRedis()
 
 	routes.ReportRoutes(app)
 

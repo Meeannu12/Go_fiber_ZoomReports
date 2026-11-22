@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"go_fiber_Zoom_Report/config"
 	"go_fiber_Zoom_Report/models"
@@ -126,16 +127,34 @@ func GetCombineReport(c *fiber.Ctx) error {
 	fmt.Println("🕐 Start:", startOfDay)
 	fmt.Println("🕐 End:", endOfDay)
 
-	staffCollection := config.GetCollection("ZoomDB", "staffs")
-	callLogsCollection := config.GetCollection("ZoomDB", "calllogs")
-	avyuktaCallCallection := config.GetCollection("ZoomDB", "avyuktacalls")
-	crmleadsCollection := config.GetCollection("ZoomDB", "crmleads")
+	cacheKey := fmt.Sprintf("lms:report:overall:%s:%s", fromDateStr, toDateStr)
+	if empID := c.Query("employeeId"); empID != "" {
+		cacheKey = fmt.Sprintf("lms:report:overall:%s:%s:%s", fromDateStr, toDateStr, empID)
+	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// 1. Check Redis Cache
+	if config.RedisAvailable {
+		ctxCache, cancelCache := context.WithTimeout(context.Background(), 1*time.Second)
+		val, err := config.RedisClient.Get(ctxCache, cacheKey).Result()
+		cancelCache()
+		if err == nil && val != "" {
+			c.Set("Content-Type", "application/json")
+			c.Set("X-Cache", "HIT")
+			return c.SendString(val)
+		}
+	}
+
+	staffCollection := config.GetCollection("myapp", "staffs")
+	callLogsCollection := config.GetCollection("myapp", "calllogs")
+	avyuktaCallCallection := config.GetCollection("myapp", "avyuktacalls")
+	crmleadsCollection := config.GetCollection("myapp", "crmleads")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
 	// Step 1: Create find options
 	findOptions := options.Find().SetProjection(bson.M{
+		"_id":        0,
 		"employeeId": 1,
 		"name":       1,
 		"branch":     1,
@@ -144,115 +163,138 @@ func GetCombineReport(c *fiber.Ctx) error {
 	})
 
 	filter := bson.M{
-		"role": "user",
+		"role": bson.M{"$ne": "block"},
 	}
+	if empID := c.Query("employeeId"); empID != "" {
+		filter["employeeId"] = empID
+	}
+
+	totalInCollection, _ := staffCollection.CountDocuments(ctx, bson.M{})
+	fmt.Printf("🔍 Total docs in 'staffs' collection: %d\n", totalInCollection)
 
 	cursor, err := staffCollection.Find(ctx, filter, findOptions)
 
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch staff"})
+		fmt.Println("❌ Error fetching staff:", err)
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch staff: " + err.Error()})
 	}
 
 	var staffList []models.Staff
 	if err := cursor.All(ctx, &staffList); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to decode staff"})
+		fmt.Println("❌ Error decoding staff:", err)
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to decode staff: " + err.Error()})
 	}
 
-	var finalReport []StaffReport
+	fmt.Printf("👥 Matched %d staff members for report\n", len(staffList))
 
-	// Example Loop
-	// Step 3: Loop through each employee
-	for _, s := range staffList {
-		empID := s.EmployeeID // <-- use struct field
-		name := s.Name
-		branch := s.Branch
-		profile := s.Profile
-		device := s.Device
-
-		var (
-			advisingNumbers []string
-			crmNumbers      []string
-			zoomNumbers     []string
-			dialerNumbers   []string
-		)
-
-		wg := sync.WaitGroup{}
-		wg.Add(4)
-
-		go func() {
-			defer wg.Done()
-			advisingNumbers, _ = (&AdvisingController{}).GetAdvisingNumbersByEmployeeID(empID)
-		}()
-		go func() {
-			defer wg.Done()
-			crmNumbers, _ = (&crmLeadsController{}).GetCRMLeadsNumbersByEmployeeID(empID)
-		}()
-		go func() {
-			defer wg.Done()
-			zoomNumbers, _ = (&ClientLeadsController{}).GetClientLeadsNumbersByEmployeeID(empID)
-		}()
-
-		go func() {
-			defer wg.Done()
-			dialerNumbers, _ = (&DialerLeadsController{}).GetDialerLeadsNumbersByEmployeeID(empID)
-		}()
-
-		// go func(){
-		// 	defer wg.Done()
-		// 	attendee,_ =(&Attendees{}).getAllAttendeeCount(name, startOfDay, endOfDay)
-		// }()
-
-		wg.Wait()
-
-		// Combine both slices
-		allNumbers := append(zoomNumbers, dialerNumbers...)
-		// Optional: remove duplicates
-		allNumbers = removeDuplicates(allNumbers)
-
-		officePhone := append(allNumbers, advisingNumbers...)
-		officePhone = append(officePhone, crmNumbers...)
-
-		officePhone = removeDuplicates(officePhone)
-
-		// ✅ Calculate each report section
-		dilerReport := getCallReport(callLogsCollection, empID, allNumbers, startOfDay, endOfDay)
-		crmReport := getCallReport(callLogsCollection, empID, crmNumbers, startOfDay, endOfDay)
-		advisorReport := getCallReport(callLogsCollection, empID, advisingNumbers, startOfDay, endOfDay)
-		officeCallReport := getOfficePhoneCallReport(callLogsCollection, empID, device, officePhone, startOfDay, endOfDay)
-		avyuktaReport := getAvyuktaCallReport(avyuktaCallCallection, empID, startOfDay, endOfDay)
-		attendee, totalAttendees := getAttendeeCounts(name, startOfDay, endOfDay)
-		crmLeadCount, _ := getCRMWebNewLeadCountByEmployee(crmleadsCollection, empID)
-		totalCrmLeadCount, _ := getCRMTotalNewLeadCountByEmployee(crmleadsCollection, empID)
-		sales := getSalesReport(name, startOfDay, endOfDay)
-		crmSales := getCRMSalesReport(name, startOfDay, endOfDay)
-		ov, _ := getOfficeVisit(name, startOfDay, endOfDay)
-		tov, _ := getTotalOfficeVisit(name, startOfDay, endOfDay)
-		yearSale := getSalesReportByYear(name)
-		// callCount, _ := getCallLogsCount(empID, name, officePhone, device, startOfDay, endOfDay)
-
-		finalReport = append(finalReport, StaffReport{
-			Name:       name,
-			Branch:     branch,
-			EmployeeID: empID,
-			Profile:    profile,
-			Device:     device,
-			// CallCount:         callCount,
-			Attendee:          attendee,
-			TotalAttendee:     totalAttendees,
-			Sales:             sales,
-			YearSale:          yearSale,
-			Ov:                ov,
-			Tov:               tov,
-			CRMSales:          crmSales,
-			CRMLeadsCount:     crmLeadCount,
-			TotalCrmLeadCount: totalCrmLeadCount,
-			DilerReport:       dilerReport,
-			CRMReport:         crmReport,
-			AdvisorReport:     advisorReport,
-			AvyuktaReport:     avyuktaReport,
-			OfficePhoneReport: officeCallReport,
-		})
+	if len(staffList) == 0 {
+		return c.JSON([]StaffReport{})
 	}
+
+	finalReport := make([]StaffReport, len(staffList))
+
+	// --- Bounded Worker Pool (8 Concurrent Workers) ---
+	numWorkers := 8
+	if len(staffList) < numWorkers {
+		numWorkers = len(staffList)
+	}
+
+	jobs := make(chan int, len(staffList))
+	var workerWg sync.WaitGroup
+
+	for w := 0; w < numWorkers; w++ {
+		workerWg.Add(1)
+		go func() {
+			defer workerWg.Done()
+			for i := range jobs {
+				s := staffList[i]
+				empID := s.EmployeeID
+				name := s.Name
+				branch := s.Branch
+				profile := s.Profile
+				device := s.Device
+
+				var (
+					advisingNumbers []string
+					crmNumbers      []string
+					zoomNumbers     []string
+					dialerNumbers   []string
+				)
+
+				wg := sync.WaitGroup{}
+				wg.Add(4)
+
+				go func() {
+					defer wg.Done()
+					advisingNumbers, _ = (&AdvisingController{}).GetAdvisingNumbersByEmployeeID(empID)
+				}()
+				go func() {
+					defer wg.Done()
+					crmNumbers, _ = (&crmLeadsController{}).GetCRMLeadsNumbersByEmployeeID(empID)
+				}()
+				go func() {
+					defer wg.Done()
+					zoomNumbers, _ = (&ClientLeadsController{}).GetClientLeadsNumbersByEmployeeID(empID)
+				}()
+				go func() {
+					defer wg.Done()
+					dialerNumbers, _ = (&DialerLeadsController{}).GetDialerLeadsNumbersByEmployeeID(empID)
+				}()
+				wg.Wait()
+
+				// Combine both slices
+				allNumbers := append(zoomNumbers, dialerNumbers...)
+				allNumbers = removeDuplicates(allNumbers)
+
+				officePhone := append(allNumbers, advisingNumbers...)
+				officePhone = append(officePhone, crmNumbers...)
+				officePhone = removeDuplicates(officePhone)
+
+				// Calculate each report section
+				dilerReport := getCallReport(callLogsCollection, empID, allNumbers, startOfDay, endOfDay)
+				crmReport := getCallReport(callLogsCollection, empID, crmNumbers, startOfDay, endOfDay)
+				advisorReport := getCallReport(callLogsCollection, empID, advisingNumbers, startOfDay, endOfDay)
+				officeCallReport := getOfficePhoneCallReport(callLogsCollection, empID, device, officePhone, startOfDay, endOfDay)
+				avyuktaReport := getAvyuktaCallReport(avyuktaCallCallection, empID, startOfDay, endOfDay)
+				attendee, totalAttendees := getAttendeeCounts(name, startOfDay, endOfDay)
+				crmLeadCount, _ := getCRMWebNewLeadCountByEmployee(crmleadsCollection, empID)
+				totalCrmLeadCount, _ := getCRMTotalNewLeadCountByEmployee(crmleadsCollection, empID)
+				sales := getSalesReport(name, startOfDay, endOfDay)
+				crmSales := getCRMSalesReport(name, startOfDay, endOfDay)
+				ov, _ := getOfficeVisit(name, startOfDay, endOfDay)
+				tov, _ := getTotalOfficeVisit(name, startOfDay, endOfDay)
+				yearSale := getSalesReportByYear(name)
+
+				finalReport[i] = StaffReport{
+					Name:              name,
+					Branch:            branch,
+					EmployeeID:        empID,
+					Profile:           profile,
+					Device:            device,
+					Attendee:          attendee,
+					TotalAttendee:     totalAttendees,
+					Sales:             sales,
+					YearSale:          yearSale,
+					Ov:                ov,
+					Tov:               tov,
+					CRMSales:          crmSales,
+					CRMLeadsCount:     crmLeadCount,
+					TotalCrmLeadCount: totalCrmLeadCount,
+					DilerReport:       dilerReport,
+					CRMReport:         crmReport,
+					AdvisorReport:     advisorReport,
+					AvyuktaReport:     avyuktaReport,
+					OfficePhoneReport: officeCallReport,
+				}
+			}
+		}()
+	}
+
+	for i := 0; i < len(staffList); i++ {
+		jobs <- i
+	}
+	close(jobs)
+	workerWg.Wait()
 
 	// Step 1: Sort finalReport dynamically by branch (ascending)
 	sort.Slice(finalReport, func(i, j int) bool {
@@ -267,6 +309,23 @@ func GetCombineReport(c *fiber.Ctx) error {
 		return false
 	})
 
+	// 2. Save to Redis Cache (Tiered TTL: 24h past, 3m today)
+	if config.RedisAvailable {
+		isPastDate := endOfDay.Before(time.Now().Truncate(24 * time.Hour))
+		ttl := 3 * time.Minute
+		if isPastDate {
+			ttl = 24 * time.Hour
+		}
+
+		jsonData, err := json.Marshal(finalReport)
+		if err == nil {
+			ctxCache, cancelCache := context.WithTimeout(context.Background(), 2*time.Second)
+			config.RedisClient.Set(ctxCache, cacheKey, jsonData, ttl)
+			cancelCache()
+		}
+	}
+
+	c.Set("X-Cache", "MISS")
 	return c.JSON(finalReport)
 }
 
@@ -282,16 +341,34 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 	fmt.Println("🕐 Start:", startOfDay)
 	fmt.Println("🕐 End:", endOfDay)
 
-	staffCollection := config.GetCollection("ZoomDB", "staffs")
-	callLogsCollection := config.GetCollection("ZoomDB", "calllogs")
-	avyuktaCallLogs := config.GetCollection("ZoomDB", "avyuktacalls")
-	crmleadsCollection := config.GetCollection("ZoomDB", "crmleads")
+	cacheKey := fmt.Sprintf("lms:report:daily:%s:%s", fromDateStr, toDateStr)
+	if empID := c.Query("employeeId"); empID != "" {
+		cacheKey = fmt.Sprintf("lms:report:daily:%s:%s:%s", fromDateStr, toDateStr, empID)
+	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// 1. Check Redis Cache
+	if config.RedisAvailable {
+		ctxCache, cancelCache := context.WithTimeout(context.Background(), 1*time.Second)
+		val, err := config.RedisClient.Get(ctxCache, cacheKey).Result()
+		cancelCache()
+		if err == nil && val != "" {
+			c.Set("Content-Type", "application/json")
+			c.Set("X-Cache", "HIT")
+			return c.SendString(val)
+		}
+	}
+
+	staffCollection := config.GetCollection("myapp", "staffs")
+	callLogsCollection := config.GetCollection("myapp", "calllogs")
+	avyuktaCallLogs := config.GetCollection("myapp", "avyuktacalls")
+	crmleadsCollection := config.GetCollection("myapp", "crmleads")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
 	// Step 1: Create find options
 	findOptions := options.Find().SetProjection(bson.M{
+		"_id":        0,
 		"employeeId": 1,
 		"name":       1,
 		"branch":     1,
@@ -300,124 +377,146 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 	})
 
 	filter := bson.M{
-		"role": "user",
+		"role": bson.M{"$ne": "block"},
+	}
+	if empID := c.Query("employeeId"); empID != "" {
+		filter["employeeId"] = empID
 	}
 
-	// filter := bson.M{
-	// 	"$and": []bson.M{
-	// 		{"role": bson.M{"$ne": "block"}},
-	// 		{"profile": bson.M{"$ne": "admin"}},
-	// 	},
-	// }
+	totalInCollection, _ := staffCollection.CountDocuments(ctx, bson.M{})
+	fmt.Printf("🔍 Total docs in 'staffs' collection: %d\n", totalInCollection)
 
 	cursor, err := staffCollection.Find(ctx, filter, findOptions)
 
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch staff"})
+		fmt.Println("❌ Error fetching staff:", err)
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch staff: " + err.Error()})
 	}
 
 	var staffList []models.Staff
 	if err := cursor.All(ctx, &staffList); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Failed to decode staff"})
+		fmt.Println("❌ Error decoding staff:", err)
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to decode staff: " + err.Error()})
 	}
 
-	var finalReport []StaffDailyReport
+	fmt.Printf("👥 Matched %d staff members for daily report\n", len(staffList))
 
-	// Example Loop
-	// Step 3: Loop through each employee
-	for _, s := range staffList {
-		empID := s.EmployeeID // <-- use struct field
-		name := s.Name
-		branch := s.Branch
-		profile := s.Profile
-		device := s.Device
-
-		var (
-			advisingNumbers []string
-			crmNumbers      []string
-			zoomNumbers     []string
-			dialerNumbers   []string
-		)
-
-		wg := sync.WaitGroup{}
-		wg.Add(4)
-
-		go func() {
-			defer wg.Done()
-			advisingNumbers, _ = (&AdvisingController{}).GetAdvisingNumbersByEmployeeID(empID)
-		}()
-		go func() {
-			defer wg.Done()
-			crmNumbers, _ = (&crmLeadsController{}).GetCRMLeadsNumbersByEmployeeID(empID)
-		}()
-		go func() {
-			defer wg.Done()
-			zoomNumbers, _ = (&ClientLeadsController{}).GetClientLeadsNumbersByEmployeeID(empID)
-		}()
-
-		go func() {
-			defer wg.Done()
-			dialerNumbers, _ = (&DialerLeadsController{}).GetDialerLeadsNumbersByEmployeeID(empID)
-		}()
-
-		wg.Wait()
-
-		// Combine both slices
-		allNumbers := append(zoomNumbers, dialerNumbers...)
-		// Optional: remove duplicates
-		allNumbers = removeDuplicates(allNumbers)
-
-		officePhone := append(allNumbers, advisingNumbers...)
-		officePhone = append(officePhone, crmNumbers...)
-
-		officePhone = removeDuplicates(officePhone)
-
-		// ✅ Calculate each report section
-		dilerReport, _ := getDailyCallReport(callLogsCollection, empID, allNumbers, startOfDay, endOfDay)
-		crmReport, _ := getDailyCallReport(callLogsCollection, empID, crmNumbers, startOfDay, endOfDay)
-		advisorReport, _ := getDailyCallReport(callLogsCollection, empID, advisingNumbers, startOfDay, endOfDay)
-		officeCallReport := getOfficePhoneCallTimeByDate(callLogsCollection, empID, device, officePhone, startOfDay, endOfDay)
-		avyuktaReport, _ := getDailyAvyuktaCallSummary(avyuktaCallLogs, name, startOfDay, endOfDay)
-		// attendee := getAllAttendeeCount(name, startOfDay, endOfDay)
-		attendee, totalAttendees := getAttendeeCounts(name, startOfDay, endOfDay)
-		crmLeadCount, _ := getCRMWebNewLeadCountByEmployee(crmleadsCollection, empID)
-		totalCrmLeadCount, _ := getCRMTotalNewLeadCountByEmployee(crmleadsCollection, empID)
-		intrested, totalIntrested := getIntrestedCounts(name, startOfDay, endOfDay)
-		registration, totalRegistration := getRegistrationCounts(name, startOfDay, endOfDay)
-		sales := getSalesReport(name, startOfDay, endOfDay)
-		crmSales := getCRMSalesReport(name, startOfDay, endOfDay)
-		ov, _ := getOfficeVisit(name, startOfDay, endOfDay)
-		tov, _ := getTotalOfficeVisit(name, startOfDay, endOfDay)
-		yearSale := getSalesReportByYear(name)
-		callCount, _ := getCallLogsCount(empID, name, officePhone, device, startOfDay, endOfDay)
-
-		finalReport = append(finalReport, StaffDailyReport{
-			Name:              name,
-			Branch:            branch,
-			EmployeeID:        empID,
-			Profile:           profile,
-			Device:            device,
-			CallCount:         callCount,
-			Attendee:          attendee,
-			TotalAttendee:     totalAttendees,
-			Registration:      registration,
-			TotalRegistration: totalRegistration,
-			Intrested:         intrested,
-			TotalIntrested:    totalIntrested,
-			Sales:             sales,
-			YearSale:          yearSale,
-			Ov:                ov,
-			Tov:               tov,
-			CRMSales:          crmSales,
-			CRMLeadsCount:     crmLeadCount,
-			TotalCrmLeadCount: totalCrmLeadCount,
-			DilerReport:       dilerReport,
-			CRMReport:         crmReport,
-			AdvisorReport:     advisorReport,
-			AvyuktaReport:     avyuktaReport,
-			OfficePhoneReport: officeCallReport,
-		})
+	if len(staffList) == 0 {
+		return c.JSON([]StaffDailyReport{})
 	}
+
+	finalReport := make([]StaffDailyReport, len(staffList))
+
+	// --- Bounded Worker Pool (8 Concurrent Workers) ---
+	numWorkers := 8
+	if len(staffList) < numWorkers {
+		numWorkers = len(staffList)
+	}
+
+	jobs := make(chan int, len(staffList))
+	var workerWg sync.WaitGroup
+
+	for w := 0; w < numWorkers; w++ {
+		workerWg.Add(1)
+		go func() {
+			defer workerWg.Done()
+			for i := range jobs {
+				s := staffList[i]
+				empID := s.EmployeeID
+				name := s.Name
+				branch := s.Branch
+				profile := s.Profile
+				device := s.Device
+
+				var (
+					advisingNumbers []string
+					crmNumbers      []string
+					zoomNumbers     []string
+					dialerNumbers   []string
+				)
+
+				wg := sync.WaitGroup{}
+				wg.Add(4)
+
+				go func() {
+					defer wg.Done()
+					advisingNumbers, _ = (&AdvisingController{}).GetAdvisingNumbersByEmployeeID(empID)
+				}()
+				go func() {
+					defer wg.Done()
+					crmNumbers, _ = (&crmLeadsController{}).GetCRMLeadsNumbersByEmployeeID(empID)
+				}()
+				go func() {
+					defer wg.Done()
+					zoomNumbers, _ = (&ClientLeadsController{}).GetClientLeadsNumbersByEmployeeID(empID)
+				}()
+				go func() {
+					defer wg.Done()
+					dialerNumbers, _ = (&DialerLeadsController{}).GetDialerLeadsNumbersByEmployeeID(empID)
+				}()
+				wg.Wait()
+
+				// Combine both slices
+				allNumbers := append(zoomNumbers, dialerNumbers...)
+				allNumbers = removeDuplicates(allNumbers)
+
+				officePhone := append(allNumbers, advisingNumbers...)
+				officePhone = append(officePhone, crmNumbers...)
+				officePhone = removeDuplicates(officePhone)
+
+				// Calculate each report section
+				dilerReport, _ := getDailyCallReport(callLogsCollection, empID, allNumbers, startOfDay, endOfDay)
+				crmReport, _ := getDailyCallReport(callLogsCollection, empID, crmNumbers, startOfDay, endOfDay)
+				advisorReport, _ := getDailyCallReport(callLogsCollection, empID, advisingNumbers, startOfDay, endOfDay)
+				officeCallReport := getOfficePhoneCallTimeByDate(callLogsCollection, empID, device, officePhone, startOfDay, endOfDay)
+				avyuktaReport, _ := getDailyAvyuktaCallSummary(avyuktaCallLogs, name, startOfDay, endOfDay)
+				attendee, totalAttendees := getAttendeeCounts(name, startOfDay, endOfDay)
+				crmLeadCount, _ := getCRMWebNewLeadCountByEmployee(crmleadsCollection, empID)
+				totalCrmLeadCount, _ := getCRMTotalNewLeadCountByEmployee(crmleadsCollection, empID)
+				intrested, totalIntrested := getIntrestedCounts(name, startOfDay, endOfDay)
+				registration, totalRegistration := getRegistrationCounts(name, startOfDay, endOfDay)
+				sales := getSalesReport(name, startOfDay, endOfDay)
+				crmSales := getCRMSalesReport(name, startOfDay, endOfDay)
+				ov, _ := getOfficeVisit(name, startOfDay, endOfDay)
+				tov, _ := getTotalOfficeVisit(name, startOfDay, endOfDay)
+				yearSale := getSalesReportByYear(name)
+				callCount, _ := getCallLogsCount(empID, name, officePhone, device, startOfDay, endOfDay)
+
+				finalReport[i] = StaffDailyReport{
+					Name:              name,
+					Branch:            branch,
+					EmployeeID:        empID,
+					Profile:           profile,
+					Device:            device,
+					CallCount:         callCount,
+					Attendee:          attendee,
+					TotalAttendee:     totalAttendees,
+					Registration:      registration,
+					TotalRegistration: totalRegistration,
+					Intrested:         intrested,
+					TotalIntrested:    totalIntrested,
+					Sales:             sales,
+					YearSale:          yearSale,
+					Ov:                ov,
+					Tov:               tov,
+					CRMSales:          crmSales,
+					CRMLeadsCount:     crmLeadCount,
+					TotalCrmLeadCount: totalCrmLeadCount,
+					DilerReport:       dilerReport,
+					CRMReport:         crmReport,
+					AdvisorReport:     advisorReport,
+					AvyuktaReport:     avyuktaReport,
+					OfficePhoneReport: officeCallReport,
+				}
+			}
+		}()
+	}
+
+	for i := 0; i < len(staffList); i++ {
+		jobs <- i
+	}
+	close(jobs)
+	workerWg.Wait()
 
 	// Step 1: Sort finalReport dynamically by branch (ascending)
 	sort.Slice(finalReport, func(i, j int) bool {
@@ -432,6 +531,23 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 		return false
 	})
 
+	// 2. Save to Redis Cache (Tiered TTL: 24h past, 3m today)
+	if config.RedisAvailable {
+		isPastDate := endOfDay.Before(time.Now().Truncate(24 * time.Hour))
+		ttl := 3 * time.Minute
+		if isPastDate {
+			ttl = 24 * time.Hour
+		}
+
+		jsonData, err := json.Marshal(finalReport)
+		if err == nil {
+			ctxCache, cancelCache := context.WithTimeout(context.Background(), 2*time.Second)
+			config.RedisClient.Set(ctxCache, cacheKey, jsonData, ttl)
+			cancelCache()
+		}
+	}
+
+	c.Set("X-Cache", "MISS")
 	return c.JSON(finalReport)
 }
 
@@ -990,7 +1106,7 @@ func getDailyAvyuktaCallSummary(collection *mongo.Collection, fullName string, s
 }
 
 func getAttendeeCounts(team string, start, end time.Time) (int, int) {
-	collection := config.GetCollection("ZoomDB", "attendees")
+	collection := config.GetCollection("myapp", "attendees")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -1065,7 +1181,7 @@ func getAttendeeCounts(team string, start, end time.Time) (int, int) {
 }
 
 func getIntrestedCounts(team string, start, end time.Time) (int, int) {
-	collection := config.GetCollection("ZoomDB", "attendees")
+	collection := config.GetCollection("myapp", "attendees")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -1140,7 +1256,7 @@ func getIntrestedCounts(team string, start, end time.Time) (int, int) {
 }
 
 func getRegistrationCounts(team string, start, end time.Time) (int, int) {
-	collection := config.GetCollection("ZoomDB", "attendees")
+	collection := config.GetCollection("myapp", "attendees")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -1216,7 +1332,7 @@ func getRegistrationCounts(team string, start, end time.Time) (int, int) {
 
 func getSalesReport(name string, start, end time.Time) map[string]int {
 
-	collection := config.GetCollection("ZoomDB", "salesleads")
+	collection := config.GetCollection("myapp", "salesleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1269,8 +1385,8 @@ func getSalesReport(name string, start, end time.Time) map[string]int {
 
 func getCallLogsCount(staffId string, staffName string, numberArray []string, device bool, start, end time.Time) (int64, error) {
 
-	collection := config.GetCollection("ZoomDB", "calllogs")
-	avyuktaCollection := config.GetCollection("ZoomDB", "avyuktacalls")
+	collection := config.GetCollection("myapp", "calllogs")
+	avyuktaCollection := config.GetCollection("myapp", "avyuktacalls")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1326,7 +1442,7 @@ func getCallLogsCount(staffId string, staffName string, numberArray []string, de
 
 func getCRMSalesReport(name string, start, end time.Time) map[string]int {
 
-	collection := config.GetCollection("ZoomDB", "salesleads")
+	collection := config.GetCollection("myapp", "salesleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1419,7 +1535,7 @@ func getCRMSalesReport(name string, start, end time.Time) map[string]int {
 
 func getOfficeVisit(name string, start, end time.Time) (int64, error) {
 
-	collection := config.GetCollection("ZoomDB", "salesleads")
+	collection := config.GetCollection("myapp", "salesleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1455,7 +1571,7 @@ func getOfficeVisit(name string, start, end time.Time) (int64, error) {
 
 func getTotalOfficeVisit(name string, start, end time.Time) (int64, error) {
 
-	collection := config.GetCollection("ZoomDB", "officevisits")
+	collection := config.GetCollection("myapp", "officevisits")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1540,7 +1656,7 @@ func getCRMTotalNewLeadCountByEmployee(collection *mongo.Collection, employeeID 
 
 func getSalesReportByYear(name string) map[string]map[string]int {
 
-	collection := config.GetCollection("ZoomDB", "salesleads")
+	collection := config.GetCollection("myapp", "salesleads")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
@@ -1599,7 +1715,7 @@ func cleanName(value string) string {
 
 // GetAdvisingNumbersByEmployeeID returns all phone numbers for a given employeeid
 func (c *AdvisingController) GetAdvisingNumbersByEmployeeID(employeeID string) ([]string, error) {
-	advisingCollection := config.GetCollection("ZoomDB", "advisingleads")
+	advisingCollection := config.GetCollection("myapp", "advisingleads")
 
 	timeoutCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1636,7 +1752,7 @@ func (c *AdvisingController) GetAdvisingNumbersByEmployeeID(employeeID string) (
 
 // GetCRMLeadsByEmployeeID returns all phone numbers for a given employeeid
 func (c *crmLeadsController) GetCRMLeadsNumbersByEmployeeID(employeeID string) ([]string, error) {
-	crmCollection := config.GetCollection("ZoomDB", "crmleads")
+	crmCollection := config.GetCollection("myapp", "crmleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1697,7 +1813,7 @@ func (c *crmLeadsController) GetCRMLeadsNumbersByEmployeeID(employeeID string) (
 }
 
 func (c *ClientLeadsController) GetClientLeadsNumbersByEmployeeID(employeeID string) ([]string, error) {
-	clientCollection := config.GetCollection("ZoomDB", "clients")
+	clientCollection := config.GetCollection("myapp", "clients")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1741,7 +1857,7 @@ func (c *ClientLeadsController) GetClientLeadsNumbersByEmployeeID(employeeID str
 }
 
 func (c *DialerLeadsController) GetDialerLeadsNumbersByEmployeeID(employeeID string) ([]string, error) {
-	dialerCollection := config.GetCollection("ZoomDB", "dialerleads")
+	dialerCollection := config.GetCollection("myapp", "dialerleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

@@ -16,8 +16,13 @@ func ConnectMongo() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	// client, err := mongo.Connect(ctx, options.Client().ApplyURI("mongodb://localhost:27017"))
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(os.Getenv("DB_URI")))
+	opts := options.Client().
+		ApplyURI(os.Getenv("DB_URI")).
+		SetMaxPoolSize(50).
+		SetMinPoolSize(10).
+		SetServerSelectionTimeout(5 * time.Second)
+
+	client, err := mongo.Connect(ctx, opts)
 	if err != nil {
 		panic(err)
 	}
@@ -54,7 +59,7 @@ func GetCollection(dbName, collectionName string) *mongo.Collection {
 // 	}
 
 // 	// Select database name
-// 	DB = client.Database("ZoomDB")
+// 	DB = client.Database("myapp")
 
 // 	fmt.Println("Connection to Mongodb Successfully")
 
