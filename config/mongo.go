@@ -18,8 +18,8 @@ func ConnectMongo() {
 
 	opts := options.Client().
 		ApplyURI(os.Getenv("DB_URI")).
-		SetMaxPoolSize(50).
-		SetMinPoolSize(10).
+		SetMaxPoolSize(10).
+		SetMinPoolSize(2).
 		SetServerSelectionTimeout(5 * time.Second)
 
 	client, err := mongo.Connect(ctx, opts)

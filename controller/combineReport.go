@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"go_fiber_Zoom_Report/config"
 	"go_fiber_Zoom_Report/models"
@@ -132,16 +131,20 @@ func GetCombineReport(c *fiber.Ctx) error {
 		cacheKey = fmt.Sprintf("lms:report:overall:%s:%s:%s", fromDateStr, toDateStr, empID)
 	}
 
-	// 1. Check Redis Cache
-	if config.RedisAvailable {
-		ctxCache, cancelCache := context.WithTimeout(context.Background(), 1*time.Second)
-		val, err := config.RedisClient.Get(ctxCache, cacheKey).Result()
-		cancelCache()
-		if err == nil && val != "" {
-			c.Set("Content-Type", "application/json")
-			c.Set("X-Cache", "HIT")
-			return c.SendString(val)
+	limit := 0
+	if limitParam := c.Query("limit"); limitParam != "" {
+		if l, err := strconv.Atoi(limitParam); err == nil && l > 0 {
+			limit = l
 		}
+	}
+	page := 1
+	if pageParam := c.Query("page"); pageParam != "" {
+		if p, err := strconv.Atoi(pageParam); err == nil && p > 0 {
+			page = p
+		}
+	}
+	if limit > 0 {
+		cacheKey = fmt.Sprintf("%s:p%d:l%d", cacheKey, page, limit)
 	}
 
 	staffCollection := config.GetCollection("myapp", "staffs")
@@ -186,6 +189,33 @@ func GetCombineReport(c *fiber.Ctx) error {
 	}
 
 	fmt.Printf("👥 Matched %d staff members for report\n", len(staffList))
+
+	// Deterministic ordering across pages
+	sort.SliceStable(staffList, func(i, j int) bool {
+		if staffList[i].Branch == staffList[j].Branch {
+			return staffList[i].Name < staffList[j].Name
+		}
+		return staffList[i].Branch < staffList[j].Branch
+	})
+
+	totalStaff := len(staffList)
+	if limit > 0 {
+		skip := (page - 1) * limit
+		if skip < totalStaff {
+			end := skip + limit
+			if end > totalStaff {
+				end = totalStaff
+			}
+			staffList = staffList[skip:end]
+		} else {
+			staffList = []models.Staff{}
+		}
+		c.Set("X-Total-Staff", strconv.Itoa(totalStaff))
+		c.Set("X-Current-Page", strconv.Itoa(page))
+		c.Set("X-Total-Pages", strconv.Itoa((totalStaff+limit-1)/limit))
+		c.Set("X-Chunk-Size", strconv.Itoa(limit))
+		fmt.Printf("📦 Serving chunk page=%d, limit=%d: %d staff (total: %d)\n", page, limit, len(staffList), totalStaff)
+	}
 
 	if len(staffList) == 0 {
 		return c.JSON([]StaffReport{})
@@ -309,23 +339,6 @@ func GetCombineReport(c *fiber.Ctx) error {
 		return false
 	})
 
-	// 2. Save to Redis Cache (Tiered TTL: 24h past, 3m today)
-	if config.RedisAvailable {
-		isPastDate := endOfDay.Before(time.Now().Truncate(24 * time.Hour))
-		ttl := 3 * time.Minute
-		if isPastDate {
-			ttl = 24 * time.Hour
-		}
-
-		jsonData, err := json.Marshal(finalReport)
-		if err == nil {
-			ctxCache, cancelCache := context.WithTimeout(context.Background(), 2*time.Second)
-			config.RedisClient.Set(ctxCache, cacheKey, jsonData, ttl)
-			cancelCache()
-		}
-	}
-
-	c.Set("X-Cache", "MISS")
 	return c.JSON(finalReport)
 }
 
@@ -346,16 +359,20 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 		cacheKey = fmt.Sprintf("lms:report:daily:%s:%s:%s", fromDateStr, toDateStr, empID)
 	}
 
-	// 1. Check Redis Cache
-	if config.RedisAvailable {
-		ctxCache, cancelCache := context.WithTimeout(context.Background(), 1*time.Second)
-		val, err := config.RedisClient.Get(ctxCache, cacheKey).Result()
-		cancelCache()
-		if err == nil && val != "" {
-			c.Set("Content-Type", "application/json")
-			c.Set("X-Cache", "HIT")
-			return c.SendString(val)
+	limit := 0
+	if limitParam := c.Query("limit"); limitParam != "" {
+		if l, err := strconv.Atoi(limitParam); err == nil && l > 0 {
+			limit = l
 		}
+	}
+	page := 1
+	if pageParam := c.Query("page"); pageParam != "" {
+		if p, err := strconv.Atoi(pageParam); err == nil && p > 0 {
+			page = p
+		}
+	}
+	if limit > 0 {
+		cacheKey = fmt.Sprintf("%s:p%d:l%d", cacheKey, page, limit)
 	}
 
 	staffCollection := config.GetCollection("myapp", "staffs")
@@ -400,6 +417,33 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 	}
 
 	fmt.Printf("👥 Matched %d staff members for daily report\n", len(staffList))
+
+	// Deterministic ordering across pages
+	sort.SliceStable(staffList, func(i, j int) bool {
+		if staffList[i].Branch == staffList[j].Branch {
+			return staffList[i].Name < staffList[j].Name
+		}
+		return staffList[i].Branch < staffList[j].Branch
+	})
+
+	totalStaff := len(staffList)
+	if limit > 0 {
+		skip := (page - 1) * limit
+		if skip < totalStaff {
+			end := skip + limit
+			if end > totalStaff {
+				end = totalStaff
+			}
+			staffList = staffList[skip:end]
+		} else {
+			staffList = []models.Staff{}
+		}
+		c.Set("X-Total-Staff", strconv.Itoa(totalStaff))
+		c.Set("X-Current-Page", strconv.Itoa(page))
+		c.Set("X-Total-Pages", strconv.Itoa((totalStaff+limit-1)/limit))
+		c.Set("X-Chunk-Size", strconv.Itoa(limit))
+		fmt.Printf("📦 Serving daily chunk page=%d, limit=%d: %d staff (total: %d)\n", page, limit, len(staffList), totalStaff)
+	}
 
 	if len(staffList) == 0 {
 		return c.JSON([]StaffDailyReport{})
@@ -531,23 +575,6 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 		return false
 	})
 
-	// 2. Save to Redis Cache (Tiered TTL: 24h past, 3m today)
-	if config.RedisAvailable {
-		isPastDate := endOfDay.Before(time.Now().Truncate(24 * time.Hour))
-		ttl := 3 * time.Minute
-		if isPastDate {
-			ttl = 24 * time.Hour
-		}
-
-		jsonData, err := json.Marshal(finalReport)
-		if err == nil {
-			ctxCache, cancelCache := context.WithTimeout(context.Background(), 2*time.Second)
-			config.RedisClient.Set(ctxCache, cacheKey, jsonData, ttl)
-			cancelCache()
-		}
-	}
-
-	c.Set("X-Cache", "MISS")
 	return c.JSON(finalReport)
 }
 
