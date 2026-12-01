@@ -66,10 +66,10 @@ func GetCombineReport(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid date format. Use YYYY-MM-DD"})
 	}
 
-	staffCollection := config.GetCollection("myapp", "staffs")
-	callLogsCollection := config.GetCollection("myapp", "calllogs")
-	avyuktaCallCallection := config.GetCollection("myapp", "avyuktacalls")
-	crmleadsCollection := config.GetCollection("myapp", "crmleads")
+	staffCollection := config.GetCollection("ZoomDB", "staffs")
+	callLogsCollection := config.GetCollection("ZoomDB", "calllogs")
+	avyuktaCallCallection := config.GetCollection("ZoomDB", "avyuktacalls")
+	crmleadsCollection := config.GetCollection("ZoomDB", "crmleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

@@ -147,10 +147,10 @@ func GetCombineReport(c *fiber.Ctx) error {
 		cacheKey = fmt.Sprintf("%s:p%d:l%d", cacheKey, page, limit)
 	}
 
-	staffCollection := config.GetCollection("myapp", "staffs")
-	callLogsCollection := config.GetCollection("myapp", "calllogs")
-	avyuktaCallCallection := config.GetCollection("myapp", "avyuktacalls")
-	crmleadsCollection := config.GetCollection("myapp", "crmleads")
+	staffCollection := config.GetCollection("ZoomDB", "staffs")
+	callLogsCollection := config.GetCollection("ZoomDB", "calllogs")
+	avyuktaCallCallection := config.GetCollection("ZoomDB", "avyuktacalls")
+	crmleadsCollection := config.GetCollection("ZoomDB", "crmleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -375,10 +375,10 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 		cacheKey = fmt.Sprintf("%s:p%d:l%d", cacheKey, page, limit)
 	}
 
-	staffCollection := config.GetCollection("myapp", "staffs")
-	callLogsCollection := config.GetCollection("myapp", "calllogs")
-	avyuktaCallLogs := config.GetCollection("myapp", "avyuktacalls")
-	crmleadsCollection := config.GetCollection("myapp", "crmleads")
+	staffCollection := config.GetCollection("ZoomDB", "staffs")
+	callLogsCollection := config.GetCollection("ZoomDB", "calllogs")
+	avyuktaCallLogs := config.GetCollection("ZoomDB", "avyuktacalls")
+	crmleadsCollection := config.GetCollection("ZoomDB", "crmleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -1133,7 +1133,7 @@ func getDailyAvyuktaCallSummary(collection *mongo.Collection, fullName string, s
 }
 
 func getAttendeeCounts(team string, start, end time.Time) (int, int) {
-	collection := config.GetCollection("myapp", "attendees")
+	collection := config.GetCollection("ZoomDB", "attendees")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -1208,7 +1208,7 @@ func getAttendeeCounts(team string, start, end time.Time) (int, int) {
 }
 
 func getIntrestedCounts(team string, start, end time.Time) (int, int) {
-	collection := config.GetCollection("myapp", "attendees")
+	collection := config.GetCollection("ZoomDB", "attendees")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -1283,7 +1283,7 @@ func getIntrestedCounts(team string, start, end time.Time) (int, int) {
 }
 
 func getRegistrationCounts(team string, start, end time.Time) (int, int) {
-	collection := config.GetCollection("myapp", "attendees")
+	collection := config.GetCollection("ZoomDB", "attendees")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -1359,7 +1359,7 @@ func getRegistrationCounts(team string, start, end time.Time) (int, int) {
 
 func getSalesReport(name string, start, end time.Time) map[string]int {
 
-	collection := config.GetCollection("myapp", "salesleads")
+	collection := config.GetCollection("ZoomDB", "salesleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1412,8 +1412,8 @@ func getSalesReport(name string, start, end time.Time) map[string]int {
 
 func getCallLogsCount(staffId string, staffName string, numberArray []string, device bool, start, end time.Time) (int64, error) {
 
-	collection := config.GetCollection("myapp", "calllogs")
-	avyuktaCollection := config.GetCollection("myapp", "avyuktacalls")
+	collection := config.GetCollection("ZoomDB", "calllogs")
+	avyuktaCollection := config.GetCollection("ZoomDB", "avyuktacalls")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1469,7 +1469,7 @@ func getCallLogsCount(staffId string, staffName string, numberArray []string, de
 
 func getCRMSalesReport(name string, start, end time.Time) map[string]int {
 
-	collection := config.GetCollection("myapp", "salesleads")
+	collection := config.GetCollection("ZoomDB", "salesleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1562,7 +1562,7 @@ func getCRMSalesReport(name string, start, end time.Time) map[string]int {
 
 func getOfficeVisit(name string, start, end time.Time) (int64, error) {
 
-	collection := config.GetCollection("myapp", "salesleads")
+	collection := config.GetCollection("ZoomDB", "salesleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1598,7 +1598,7 @@ func getOfficeVisit(name string, start, end time.Time) (int64, error) {
 
 func getTotalOfficeVisit(name string, start, end time.Time) (int64, error) {
 
-	collection := config.GetCollection("myapp", "officevisits")
+	collection := config.GetCollection("ZoomDB", "officevisits")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1683,7 +1683,7 @@ func getCRMTotalNewLeadCountByEmployee(collection *mongo.Collection, employeeID 
 
 func getSalesReportByYear(name string) map[string]map[string]int {
 
-	collection := config.GetCollection("myapp", "salesleads")
+	collection := config.GetCollection("ZoomDB", "salesleads")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
@@ -1742,7 +1742,7 @@ func cleanName(value string) string {
 
 // GetAdvisingNumbersByEmployeeID returns all phone numbers for a given employeeid
 func (c *AdvisingController) GetAdvisingNumbersByEmployeeID(employeeID string) ([]string, error) {
-	advisingCollection := config.GetCollection("myapp", "advisingleads")
+	advisingCollection := config.GetCollection("ZoomDB", "advisingleads")
 
 	timeoutCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1779,7 +1779,7 @@ func (c *AdvisingController) GetAdvisingNumbersByEmployeeID(employeeID string) (
 
 // GetCRMLeadsByEmployeeID returns all phone numbers for a given employeeid
 func (c *crmLeadsController) GetCRMLeadsNumbersByEmployeeID(employeeID string) ([]string, error) {
-	crmCollection := config.GetCollection("myapp", "crmleads")
+	crmCollection := config.GetCollection("ZoomDB", "crmleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1840,7 +1840,7 @@ func (c *crmLeadsController) GetCRMLeadsNumbersByEmployeeID(employeeID string) (
 }
 
 func (c *ClientLeadsController) GetClientLeadsNumbersByEmployeeID(employeeID string) ([]string, error) {
-	clientCollection := config.GetCollection("myapp", "clients")
+	clientCollection := config.GetCollection("ZoomDB", "clients")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1884,7 +1884,7 @@ func (c *ClientLeadsController) GetClientLeadsNumbersByEmployeeID(employeeID str
 }
 
 func (c *DialerLeadsController) GetDialerLeadsNumbersByEmployeeID(employeeID string) ([]string, error) {
-	dialerCollection := config.GetCollection("myapp", "dialerleads")
+	dialerCollection := config.GetCollection("ZoomDB", "dialerleads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

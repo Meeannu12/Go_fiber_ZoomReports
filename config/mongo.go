@@ -59,7 +59,7 @@ func GetCollection(dbName, collectionName string) *mongo.Collection {
 // 	}
 
 // 	// Select database name
-// 	DB = client.Database("myapp")
+// 	DB = client.Database("ZoomDB")
 
 // 	fmt.Println("Connection to Mongodb Successfully")
 
