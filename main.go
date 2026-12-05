@@ -1,35 +1,51 @@
 package main
 
 import (
+	"context"
 	"go_fiber_Zoom_Report/config"
 	"go_fiber_Zoom_Report/routes"
 	"log"
 	"os"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/recover"
 	"github.com/joho/godotenv"
 )
 
 func main() {
-
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Error loading .env file")
+	if err := godotenv.Load(); err != nil {
+		log.Println("⚠️ Warning: .env file not loaded, using process environment:", err)
 	}
 
-	// Get port from .env
 	port := os.Getenv("PORT")
 	if port == "" {
-		port = "3000" // fallback default
+		port = "9000"
 	}
-	// fmt.Println("new port", port)
-	// Create a new Fiber app
 
-	// config.ConnectMongoDB()
-	app := fiber.New()
+	app := fiber.New(fiber.Config{
+		ReadTimeout:  0,
+		WriteTimeout: 0,
+		IdleTimeout:  0,
+	})
+	app.Use(recover.New(recover.Config{
+		EnableStackTrace: true,
+	}))
 
 	config.ConnectMongo()
 	config.ConnectRedis()
+
+	app.Get("/health", func(c *fiber.Ctx) error {
+		if config.MongoClient == nil {
+			return c.Status(503).JSON(fiber.Map{"ok": false, "error": "mongo not initialized"})
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := config.MongoClient.Ping(ctx, nil); err != nil {
+			return c.Status(503).JSON(fiber.Map{"ok": false, "error": err.Error()})
+		}
+		return c.JSON(fiber.Map{"ok": true})
+	})
 
 	routes.ReportRoutes(app)
 
@@ -39,14 +55,14 @@ func main() {
 
 	// --- GET with Params ---
 	app.Get("/user/:id", func(c *fiber.Ctx) error {
-		id := c.Params("id") // get route param e.g. /user/123
+		id := c.Params("id")
 		return c.JSON(fiber.Map{"message": "User found", "userId": id})
 	})
 
 	// --- GET with Query Params ---
 	app.Get("/search", func(c *fiber.Ctx) error {
-		query := c.Query("q")        // e.g. /search?q=golang
-		page := c.Query("page", "1") // default value = 1
+		query := c.Query("q")
+		page := c.Query("page", "1")
 		return c.JSON(fiber.Map{"query": query, "page": page})
 	})
 
@@ -96,5 +112,5 @@ func main() {
 		})
 	})
 
-	app.Listen(":" + port)
+	log.Fatal(app.Listen(":" + port))
 }
