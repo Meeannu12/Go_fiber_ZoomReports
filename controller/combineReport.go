@@ -637,7 +637,7 @@ func setPaginationHeaders(c *fiber.Ctx, totalStaff, page, limit int) {
 }
 
 func fetchStaffChunk(ctx context.Context, empFilter string, page, limit int) ([]models.Staff, int, error) {
-	staffCollection := config.GetCollection("myapp", "staffs")
+	staffCollection := config.GetCollection("ZoomDB", "staffs")
 
 	totalInCollection, _ := staffCollection.EstimatedDocumentCount(ctx)
 	fmt.Printf("🔍 Approx docs in 'staffs' collection: %d\n", totalInCollection)
@@ -799,7 +799,7 @@ func fetchLeadDataForChunk(ctx context.Context, empIDs []string, sem chan struct
 		sem <- struct{}{}
 		defer func() { <-sem }()
 
-		coll := config.GetCollection("myapp", "advisingleads")
+		coll := config.GetCollection("ZoomDB", "advisingleads")
 		cursor, err := coll.Find(
 			ctx,
 			bson.M{"employeeid": bson.M{"$in": empIDs}},
@@ -860,7 +860,7 @@ func fetchLeadDataForChunk(ctx context.Context, empIDs []string, sem chan struct
 			return
 		}
 
-		coll := config.GetCollection("myapp", "crmleads")
+		coll := config.GetCollection("ZoomDB", "crmleads")
 		cursor, err := coll.Find(
 			ctx,
 			bson.M{"employeeid": bson.M{"$in": queryKeys}},
@@ -932,7 +932,7 @@ func fetchLeadDataForChunk(ctx context.Context, empIDs []string, sem chan struct
 		sem <- struct{}{}
 		defer func() { <-sem }()
 
-		coll := config.GetCollection("myapp", "clients")
+		coll := config.GetCollection("ZoomDB", "clients")
 		cursor, err := coll.Find(
 			ctx,
 			bson.M{"employeeId": bson.M{"$in": empIDs}},
@@ -973,7 +973,7 @@ func fetchLeadDataForChunk(ctx context.Context, empIDs []string, sem chan struct
 		sem <- struct{}{}
 		defer func() { <-sem }()
 
-		coll := config.GetCollection("myapp", "dialerleads")
+		coll := config.GetCollection("ZoomDB", "dialerleads")
 		cursor, err := coll.Find(
 			ctx,
 			bson.M{"employeeid": bson.M{"$in": empIDs}},
@@ -1055,7 +1055,7 @@ func fetchOverallCallLogsForChunk(
 		return blocks, nil
 	}
 
-	callLogsCollection := config.GetCollection("myapp", "calllogs")
+	callLogsCollection := config.GetCollection("ZoomDB", "calllogs")
 	filter := bson.M{
 		"employeeId": bson.M{"$in": empIDs},
 		"timestamp": bson.M{
@@ -1141,7 +1141,7 @@ func fetchDailyCallLogsForChunk(
 		return dailyMap, countMap, nil
 	}
 
-	callLogsCollection := config.GetCollection("myapp", "calllogs")
+	callLogsCollection := config.GetCollection("ZoomDB", "calllogs")
 	filter := bson.M{
 		"employeeId": bson.M{"$in": empIDs},
 		"timestamp": bson.M{
@@ -1223,7 +1223,7 @@ func fetchOverallAvyuktaForChunk(
 		return result, nil
 	}
 
-	avyuktaCollection := config.GetCollection("myapp", "avyuktacalls")
+	avyuktaCollection := config.GetCollection("ZoomDB", "avyuktacalls")
 	filter := bson.M{
 		"employeeid": bson.M{"$in": empIDs},
 		"call_date": bson.M{
@@ -1281,7 +1281,7 @@ func fetchDailyAvyuktaForChunk(
 		return dailyMap, countMap, nil
 	}
 
-	avyuktaCollection := config.GetCollection("myapp", "avyuktacalls")
+	avyuktaCollection := config.GetCollection("ZoomDB", "avyuktacalls")
 
 	// 1. Daily talktime & call counts by full_name + call_date
 	cursor, err := avyuktaCollection.Find(
@@ -1369,7 +1369,7 @@ func fetchAttendeeStatsForTeams(
 		return rangeMap, totalMap, nil
 	}
 
-	collection := config.GetCollection("myapp", "attendees")
+	collection := config.GetCollection("ZoomDB", "attendees")
 
 	runAgg := func(matchFilter bson.D, target map[string]attendeeStats) error {
 		pipeline := mongo.Pipeline{
@@ -1441,7 +1441,7 @@ func fetchSalesMetricsForRange(
 		return salesMap, crmSalesMap, ovMap, nil
 	}
 
-	collection := config.GetCollection("myapp", "salesleads")
+	collection := config.GetCollection("ZoomDB", "salesleads")
 
 	cursor, err := collection.Find(
 		ctx,
@@ -1503,7 +1503,7 @@ func fetchSalesReportByYearForStaff(
 		return result, nil
 	}
 
-	collection := config.GetCollection("myapp", "salesleads")
+	collection := config.GetCollection("ZoomDB", "salesleads")
 
 	// Single-pass aggregation across salesleads instead of N full-collection regex scans.
 	pipeline := mongo.Pipeline{
@@ -1578,7 +1578,7 @@ func fetchTotalOfficeVisitsForStaff(
 		return result, nil
 	}
 
-	collection := config.GetCollection("myapp", "officevisits")
+	collection := config.GetCollection("ZoomDB", "officevisits")
 
 	pipeline := mongo.Pipeline{
 		{{Key: "$match", Value: bson.D{
@@ -1911,7 +1911,7 @@ func removeDuplicates(arr []string) []string {
 
 // GetAdvisingNumbersByEmployeeID returns all phone numbers for a given employeeid.
 func (c *AdvisingController) GetAdvisingNumbersByEmployeeID(employeeID string) ([]string, error) {
-	advisingCollection := config.GetCollection("myapp", "advisingleads")
+	advisingCollection := config.GetCollection("ZoomDB", "advisingleads")
 
 	timeoutCtx := context.Background()
 
@@ -1944,7 +1944,7 @@ func (c *AdvisingController) GetAdvisingNumbersByEmployeeID(employeeID string) (
 
 // GetCRMLeadsNumbersByEmployeeID returns all phone numbers for a given employeeid.
 func (c *crmLeadsController) GetCRMLeadsNumbersByEmployeeID(employeeID string) ([]string, error) {
-	crmCollection := config.GetCollection("myapp", "crmleads")
+	crmCollection := config.GetCollection("ZoomDB", "crmleads")
 
 	ctx := context.Background()
 
@@ -1995,7 +1995,7 @@ func (c *crmLeadsController) GetCRMLeadsNumbersByEmployeeID(employeeID string) (
 }
 
 func (c *ClientLeadsController) GetClientLeadsNumbersByEmployeeID(employeeID string) ([]string, error) {
-	clientCollection := config.GetCollection("myapp", "clients")
+	clientCollection := config.GetCollection("ZoomDB", "clients")
 
 	ctx := context.Background()
 
@@ -2036,7 +2036,7 @@ func (c *ClientLeadsController) GetClientLeadsNumbersByEmployeeID(employeeID str
 }
 
 func (c *DialerLeadsController) GetDialerLeadsNumbersByEmployeeID(employeeID string) ([]string, error) {
-	dialerCollection := config.GetCollection("myapp", "dialerleads")
+	dialerCollection := config.GetCollection("ZoomDB", "dialerleads")
 
 	ctx := context.Background()
 
