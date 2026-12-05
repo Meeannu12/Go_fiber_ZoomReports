@@ -100,12 +100,7 @@ func EnsureReportIndexes() {
 		return
 	}
 
-<<<<<<< HEAD
-// 	// Select database name
-// 	DB = client.Database("ZoomDB")
-=======
 	ctx := context.Background()
->>>>>>> 18fe215b016abdeae70cd0fc8a955a21a3b6bb4b
 
 	type indexSpec struct {
 		collection string
