@@ -35,20 +35,20 @@ type StaffReport struct {
 	EmployeeID        string                    `json:"employeeId"`
 	Profile           string                    `json:"profile"`
 	Device            bool                      `bson:"device" json:"device"`
-	Attendee          int                       `json:"attendee"`
-	TotalAttendee     int                       `json:"totalAttendees"`
-	Sales             map[string]int            `json:"sales"`
-	YearSale          map[string]map[string]int `json:"yearSale"`
-	CRMSales          map[string]int            `json:"crmSales"`
-	CRMLeadsCount     int64                     `json:"crmLeadCount"`
-	TotalCrmLeadCount int64                     `json:"totalCrmLeadCount"`
-	Ov                int64                     `json:"ov"`
-	Tov               int64                     `json:"tov"`
-	DilerReport       ReportBlock               `json:"dilerReport"`
-	CRMReport         ReportBlock               `json:"crmReport"`
-	AdvisorReport     ReportBlock               `json:"advisorReport"`
-	AvyuktaReport     ReportBlock               `json:"avyuktaReport"`
-	OfficePhoneReport ReportBlock               `json:"officeCallReport"`
+	Attendee          *int                      `json:"attendee,omitempty"`
+	TotalAttendee     *int                      `json:"totalAttendees,omitempty"`
+	Sales             map[string]int            `json:"sales,omitempty"`
+	YearSale          map[string]map[string]int `json:"yearSale,omitempty"`
+	CRMSales          map[string]int            `json:"crmSales,omitempty"`
+	CRMLeadsCount     *int64                    `json:"crmLeadCount,omitempty"`
+	TotalCrmLeadCount *int64                    `json:"totalCrmLeadCount,omitempty"`
+	Ov                *int64                    `json:"ov,omitempty"`
+	Tov               *int64                    `json:"tov,omitempty"`
+	DilerReport       *ReportBlock              `json:"dilerReport,omitempty"`
+	CRMReport         *ReportBlock              `json:"crmReport,omitempty"`
+	AdvisorReport     *ReportBlock              `json:"advisorReport,omitempty"`
+	AvyuktaReport     *ReportBlock              `json:"avyuktaReport,omitempty"`
+	OfficePhoneReport *ReportBlock              `json:"officeCallReport,omitempty"`
 }
 
 type StaffDailyReport struct {
@@ -57,25 +57,25 @@ type StaffDailyReport struct {
 	EmployeeID        string                    `json:"employeeId"`
 	Profile           string                    `json:"profile"`
 	Device            bool                      `bson:"device" json:"device"`
-	CallCount         int64                     `json:"callCount"`
-	Attendee          int                       `json:"attendee"`
-	TotalAttendee     int                       `json:"totalAttendees"`
-	Registration      int                       `json:"registration"`
-	TotalRegistration int                       `json:"totalRegistration"`
-	Intrested         int                       `json:"intrested"`
-	TotalIntrested    int                       `json:"totalIntrested"`
-	Sales             map[string]int            `json:"sales"`
-	YearSale          map[string]map[string]int `json:"yearSale"`
-	CRMSales          map[string]int            `json:"crmSales"`
-	CRMLeadsCount     int64                     `json:"crmLeadCount"`
-	TotalCrmLeadCount int64                     `json:"totalCrmLeadCount"`
-	Ov                int64                     `json:"ov"`
-	Tov               int64                     `json:"tov"`
-	DilerReport       []EveryDayReport          `json:"dilerReport"`
-	CRMReport         []EveryDayReport          `json:"crmReport"`
-	AdvisorReport     []EveryDayReport          `json:"advisorReport"`
-	AvyuktaReport     []EveryDayReport          `json:"avyuktaReport"`
-	OfficePhoneReport []EveryDayReport          `json:"officeCallReport"`
+	CallCount         *int64                    `json:"callCount,omitempty"`
+	Attendee          *int                      `json:"attendee,omitempty"`
+	TotalAttendee     *int                      `json:"totalAttendees,omitempty"`
+	Registration      *int                      `json:"registration,omitempty"`
+	TotalRegistration *int                      `json:"totalRegistration,omitempty"`
+	Intrested         *int                      `json:"intrested,omitempty"`
+	TotalIntrested    *int                      `json:"totalIntrested,omitempty"`
+	Sales             map[string]int            `json:"sales,omitempty"`
+	YearSale          map[string]map[string]int `json:"yearSale,omitempty"`
+	CRMSales          map[string]int            `json:"crmSales,omitempty"`
+	CRMLeadsCount     *int64                    `json:"crmLeadCount,omitempty"`
+	TotalCrmLeadCount *int64                    `json:"totalCrmLeadCount,omitempty"`
+	Ov                *int64                    `json:"ov,omitempty"`
+	Tov               *int64                    `json:"tov,omitempty"`
+	DilerReport       *[]EveryDayReport         `json:"dilerReport,omitempty"`
+	CRMReport         *[]EveryDayReport         `json:"crmReport,omitempty"`
+	AdvisorReport     *[]EveryDayReport         `json:"advisorReport,omitempty"`
+	AvyuktaReport     *[]EveryDayReport         `json:"avyuktaReport,omitempty"`
+	OfficePhoneReport *[]EveryDayReport         `json:"officeCallReport,omitempty"`
 }
 
 type EveryDayReport struct {
@@ -162,6 +162,94 @@ type staffDailyBuckets struct {
 	office  []EveryDayReport
 }
 
+type reportScope struct {
+	headingSales      bool
+	headingOvOvt      bool
+	headingCrm        bool
+	headingYearSales  bool
+	headingAttendees  bool
+	headingTotalLeads bool
+	roleAvyukta       bool
+	roleFollowUp      bool
+	roleCrm           bool
+	roleAdvisor       bool
+	roleOther         bool
+}
+
+func parseScopeTokenSet(raw string) (tokens map[string]bool, allEnabled bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, true
+	}
+	if strings.EqualFold(trimmed, "none") {
+		return map[string]bool{}, false
+	}
+	set := make(map[string]bool)
+	for _, part := range strings.Split(trimmed, ",") {
+		t := strings.ToLower(strings.TrimSpace(part))
+		if t != "" {
+			set[t] = true
+		}
+	}
+	return set, false
+}
+
+func parseReportScopeParams(headingsRaw, rolesRaw string) reportScope {
+	hSet, hAll := parseScopeTokenSet(headingsRaw)
+	rSet, rAll := parseScopeTokenSet(rolesRaw)
+
+	return reportScope{
+		headingSales:      hAll || hSet["sales"],
+		headingOvOvt:      hAll || hSet["ov_ovt"],
+		headingCrm:        hAll || hSet["crm"],
+		headingYearSales:  hAll || hSet["year_sales"],
+		headingAttendees:  hAll || hSet["total_attendees"],
+		headingTotalLeads: hAll || hSet["total_leads"],
+		roleAvyukta:       rAll || rSet["avyukta"],
+		roleFollowUp:      rAll || rSet["follow_up"],
+		roleCrm:           rAll || rSet["crm"],
+		roleAdvisor:       rAll || rSet["advisor"],
+		roleOther:         rAll || rSet["other"],
+	}
+}
+
+func parseReportScope(c *fiber.Ctx) reportScope {
+	return parseReportScopeParams(c.Query("headings"), c.Query("roles"))
+}
+
+func (s reportScope) needsLeadData() bool {
+	return s.roleAdvisor || s.roleFollowUp || s.roleCrm || s.roleOther || s.headingTotalLeads
+}
+
+func (s reportScope) needsPhoneCallLogs() bool {
+	return s.roleFollowUp || s.roleCrm || s.roleAdvisor || s.roleOther
+}
+
+func (s reportScope) allPhoneCallRoles() bool {
+	return s.roleFollowUp && s.roleCrm && s.roleAdvisor && s.roleOther
+}
+
+func (s reportScope) needsAnyCallRole() bool {
+	return s.roleAvyukta || s.needsPhoneCallLogs()
+}
+
+func (s reportScope) needsSalesRange() bool {
+	return s.headingSales || s.headingCrm || s.headingOvOvt
+}
+
+func intPtr(v int) *int       { return &v }
+func int64Ptr(v int64) *int64 { return &v }
+func blockPtr(v ReportBlock) *ReportBlock {
+	return &v
+}
+func dailySlicePtr(v []EveryDayReport) *[]EveryDayReport {
+	if v == nil {
+		empty := []EveryDayReport{}
+		return &empty
+	}
+	return &v
+}
+
 const maxConcurrentDBQueries = 3
 
 func GetCombineReport(c *fiber.Ctx) error {
@@ -178,6 +266,7 @@ func GetCombineReport(c *fiber.Ctx) error {
 
 	limit, page := parsePaginationParams(c)
 	empFilter := c.Query("employeeId")
+	scope := parseReportScope(c)
 
 	ctx := context.Background()
 
@@ -217,101 +306,117 @@ func GetCombineReport(c *fiber.Ctx) error {
 	var wg sync.WaitGroup
 
 	// Pipeline 1: Fetch lead sets for this chunk, then stream calllogs once in a single pass.
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("overall lead+calllogs", errCh)
+	if scope.needsLeadData() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("overall lead+calllogs", errCh)
 
-		var lErr error
-		leadMap, lErr = fetchLeadDataForChunk(ctx, empIDs, sem)
-		if lErr != nil {
-			errCh <- lErr
-			return
-		}
+			var lErr error
+			leadMap, lErr = fetchLeadDataForChunk(ctx, empIDs, sem, scope)
+			if lErr != nil {
+				errCh <- lErr
+				return
+			}
 
-		sem <- struct{}{}
-		defer func() { <-sem }()
-		var cErr error
-		callBlocks, cErr = fetchOverallCallLogsForChunk(ctx, empIDs, deviceByEmp, leadMap, startOfDay, endOfDay)
-		if cErr != nil {
-			errCh <- cErr
-		}
-	}()
+			if !scope.needsPhoneCallLogs() {
+				return
+			}
+
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			var cErr error
+			callBlocks, cErr = fetchOverallCallLogsForChunk(ctx, empIDs, deviceByEmp, leadMap, startOfDay, endOfDay, scope)
+			if cErr != nil {
+				errCh <- cErr
+			}
+		}()
+	}
 
 	// Pipeline 2: Avyukta calls for this chunk (by employeeid + call_date)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("overall avyukta", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	if scope.roleAvyukta {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("overall avyukta", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		var aErr error
-		avyuktaMap, aErr = fetchOverallAvyuktaForChunk(ctx, empIDs, startOfDay, endOfDay)
-		if aErr != nil {
-			errCh <- aErr
-		}
-	}()
+			var aErr error
+			avyuktaMap, aErr = fetchOverallAvyuktaForChunk(ctx, empIDs, startOfDay, endOfDay)
+			if aErr != nil {
+				errCh <- aErr
+			}
+		}()
+	}
 
 	// Pipeline 3: Attendees range & all-time sums
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("overall attendees", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	if scope.headingAttendees {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("overall attendees", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		var aErr error
-		attRange, attTotal, aErr = fetchAttendeeStatsForTeams(ctx, staffNames, startOfDay, endOfDay)
-		if aErr != nil {
-			errCh <- aErr
-		}
-	}()
+			var aErr error
+			attRange, attTotal, aErr = fetchAttendeeStatsForTeams(ctx, staffNames, startOfDay, endOfDay)
+			if aErr != nil {
+				errCh <- aErr
+			}
+		}()
+	}
 
 	// Pipeline 4: Date-range sales, CRM sales, and OV
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("overall sales range", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	if scope.needsSalesRange() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("overall sales range", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		var sErr error
-		salesMap, crmSalesMap, ovMap, sErr = fetchSalesMetricsForRange(ctx, matchers, startOfDay, endOfDay)
-		if sErr != nil {
-			errCh <- sErr
-		}
-	}()
+			var sErr error
+			salesMap, crmSalesMap, ovMap, sErr = fetchSalesMetricsForRange(ctx, matchers, startOfDay, endOfDay, scope)
+			if sErr != nil {
+				errCh <- sErr
+			}
+		}()
+	}
 
 	// Pipeline 5: Yearly sales summary (1 aggregation instead of N full scans)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("overall sales year", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	if scope.headingYearSales {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("overall sales year", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		var yErr error
-		yearSaleMap, yErr = fetchSalesReportByYearForStaff(ctx, matchers)
-		if yErr != nil {
-			errCh <- yErr
-		}
-	}()
+			var yErr error
+			yearSaleMap, yErr = fetchSalesReportByYearForStaff(ctx, matchers)
+			if yErr != nil {
+				errCh <- yErr
+			}
+		}()
+	}
 
 	// Pipeline 6: Office visits count
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("overall office visits", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	if scope.headingOvOvt {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("overall office visits", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		var oErr error
-		tovMap, oErr = fetchTotalOfficeVisitsForStaff(ctx, matchers, startOfDay, endOfDay)
-		if oErr != nil {
-			errCh <- oErr
-		}
-	}()
+			var oErr error
+			tovMap, oErr = fetchTotalOfficeVisitsForStaff(ctx, matchers, startOfDay, endOfDay)
+			if oErr != nil {
+				errCh <- oErr
+			}
+		}()
+	}
 
 	wg.Wait()
 	close(errCh)
@@ -324,49 +429,79 @@ func GetCombineReport(c *fiber.Ctx) error {
 	finalReport := make([]StaffReport, len(staffList))
 	for i, s := range staffList {
 		leads := leadMap[s.EmployeeID]
-		var crmLeadCount, totalCrmLeadCount int64
-		if leads != nil {
-			crmLeadCount = leads.crmWebNewCount
-			totalCrmLeadCount = leads.crmTotalNewCount
+		blocks := callBlocks[s.EmployeeID]
+
+		row := StaffReport{
+			Name:       s.Name,
+			Branch:     s.Branch,
+			EmployeeID: s.EmployeeID,
+			Profile:    s.Profile,
+			Device:     s.Device,
 		}
 
-		blocks := callBlocks[s.EmployeeID]
-		var dilerBlock, crmBlock, advisorBlock, officeBlock ReportBlock
-		if blocks != nil {
-			dilerBlock = blocks.dialer.toReportBlock()
-			crmBlock = blocks.crm.toReportBlock()
-			advisorBlock = blocks.advisor.toReportBlock()
-			if s.Device {
+		if scope.headingAttendees {
+			row.Attendee = intPtr(attRange[s.Name].attendees)
+			row.TotalAttendee = intPtr(attTotal[s.Name].attendees)
+		}
+		if scope.headingSales {
+			row.Sales = ensureSalesMap(salesMap[s.Name])
+		}
+		if scope.headingYearSales {
+			row.YearSale = ensureYearSalesMap(yearSaleMap[s.Name])
+		}
+		if scope.headingCrm {
+			row.CRMSales = ensureSalesMap(crmSalesMap[s.Name])
+		}
+		if scope.headingTotalLeads {
+			var crmLeadCount, totalCrmLeadCount int64
+			if leads != nil {
+				crmLeadCount = leads.crmWebNewCount
+				totalCrmLeadCount = leads.crmTotalNewCount
+			}
+			row.CRMLeadsCount = int64Ptr(crmLeadCount)
+			row.TotalCrmLeadCount = int64Ptr(totalCrmLeadCount)
+		}
+		if scope.headingOvOvt {
+			row.Ov = int64Ptr(ovMap[s.Name])
+			row.Tov = int64Ptr(tovMap[s.Name])
+		}
+		if scope.roleFollowUp {
+			var dilerBlock ReportBlock
+			if blocks != nil {
+				dilerBlock = blocks.dialer.toReportBlock()
+			}
+			row.DilerReport = blockPtr(dilerBlock)
+		}
+		if scope.roleCrm {
+			var crmBlock ReportBlock
+			if blocks != nil {
+				crmBlock = blocks.crm.toReportBlock()
+			}
+			row.CRMReport = blockPtr(crmBlock)
+		}
+		if scope.roleAdvisor {
+			var advisorBlock ReportBlock
+			if blocks != nil {
+				advisorBlock = blocks.advisor.toReportBlock()
+			}
+			row.AdvisorReport = blockPtr(advisorBlock)
+		}
+		if scope.roleAvyukta {
+			var avyuktaBlock ReportBlock
+			if avAcc := avyuktaMap[s.EmployeeID]; avAcc != nil {
+				avyuktaBlock = avAcc.toReportBlock()
+			}
+			row.AvyuktaReport = blockPtr(avyuktaBlock)
+		}
+		if scope.roleOther {
+			var officeBlock ReportBlock
+			if blocks != nil && s.Device {
 				officeBlock = blocks.office.toReportBlock()
 			}
+			row.OfficePhoneReport = blockPtr(officeBlock)
 		}
 
-		var avyuktaBlock ReportBlock
-		if avAcc := avyuktaMap[s.EmployeeID]; avAcc != nil {
-			avyuktaBlock = avAcc.toReportBlock()
-		}
-
-		finalReport[i] = StaffReport{
-			Name:              s.Name,
-			Branch:            s.Branch,
-			EmployeeID:        s.EmployeeID,
-			Profile:           s.Profile,
-			Device:            s.Device,
-			Attendee:          attRange[s.Name].attendees,
-			TotalAttendee:     attTotal[s.Name].attendees,
-			Sales:             ensureSalesMap(salesMap[s.Name]),
-			YearSale:          ensureYearSalesMap(yearSaleMap[s.Name]),
-			CRMSales:          ensureSalesMap(crmSalesMap[s.Name]),
-			CRMLeadsCount:     crmLeadCount,
-			TotalCrmLeadCount: totalCrmLeadCount,
-			Ov:                ovMap[s.Name],
-			Tov:               tovMap[s.Name],
-			DilerReport:       dilerBlock,
-			CRMReport:         crmBlock,
-			AdvisorReport:     advisorBlock,
-			AvyuktaReport:     avyuktaBlock,
-			OfficePhoneReport: officeBlock,
-		}
+		finalReport[i] = row
 	}
 
 	sortFinalStaffReports(finalReport)
@@ -387,6 +522,7 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 
 	limit, page := parsePaginationParams(c)
 	empFilter := c.Query("employeeId")
+	scope := parseReportScope(c)
 
 	ctx := context.Background()
 
@@ -429,105 +565,121 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 	var wg sync.WaitGroup
 
 	// Pipeline 1: Fetch lead sets, then stream calllogs once for all 4 daily buckets + callCount part 1
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("daily lead+calllogs", errCh)
+	if scope.needsLeadData() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("daily lead+calllogs", errCh)
 
-		var lErr error
-		leadMap, lErr = fetchLeadDataForChunk(ctx, empIDs, sem)
-		if lErr != nil {
-			errCh <- lErr
-			return
-		}
+			var lErr error
+			leadMap, lErr = fetchLeadDataForChunk(ctx, empIDs, sem, scope)
+			if lErr != nil {
+				errCh <- lErr
+				return
+			}
 
-		sem <- struct{}{}
-		defer func() { <-sem }()
-		var cErr error
-		dailyCallMap, callLogCountMap, cErr = fetchDailyCallLogsForChunk(
-			ctx, empIDs, deviceByEmp, leadMap, startOfDay, endOfDay, dates, dateIdx,
-		)
-		if cErr != nil {
-			errCh <- cErr
-		}
-	}()
+			if !scope.needsPhoneCallLogs() {
+				return
+			}
+
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			var cErr error
+			dailyCallMap, callLogCountMap, cErr = fetchDailyCallLogsForChunk(
+				ctx, empIDs, deviceByEmp, leadMap, startOfDay, endOfDay, dates, dateIdx, scope,
+			)
+			if cErr != nil {
+				errCh <- cErr
+			}
+		}()
+	}
 
 	// Pipeline 2: Avyukta daily summary (by full_name + call_date) + count (by full_name + createdAt)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("daily avyukta", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	if scope.roleAvyukta {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("daily avyukta", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		var aErr error
-		avyuktaDailyByName, avyuktaCountByName, aErr = fetchDailyAvyuktaForChunk(
-			ctx, staffNames, startOfDay, endOfDay, dates, dateIdx,
-		)
-		if aErr != nil {
-			errCh <- aErr
-		}
-	}()
+			var aErr error
+			avyuktaDailyByName, avyuktaCountByName, aErr = fetchDailyAvyuktaForChunk(
+				ctx, staffNames, startOfDay, endOfDay, dates, dateIdx,
+			)
+			if aErr != nil {
+				errCh <- aErr
+			}
+		}()
+	}
 
 	// Pipeline 3: Attendees range & all-time sums (Attendees, Intrested, Registration)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("daily attendees", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	if scope.headingAttendees {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("daily attendees", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		var aErr error
-		attRange, attTotal, aErr = fetchAttendeeStatsForTeams(ctx, staffNames, startOfDay, endOfDay)
-		if aErr != nil {
-			errCh <- aErr
-		}
-	}()
+			var aErr error
+			attRange, attTotal, aErr = fetchAttendeeStatsForTeams(ctx, staffNames, startOfDay, endOfDay)
+			if aErr != nil {
+				errCh <- aErr
+			}
+		}()
+	}
 
 	// Pipeline 4: Date-range sales, CRM sales, and OV
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("daily sales range", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	if scope.needsSalesRange() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("daily sales range", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		var sErr error
-		salesMap, crmSalesMap, ovMap, sErr = fetchSalesMetricsForRange(ctx, matchers, startOfDay, endOfDay)
-		if sErr != nil {
-			errCh <- sErr
-		}
-	}()
+			var sErr error
+			salesMap, crmSalesMap, ovMap, sErr = fetchSalesMetricsForRange(ctx, matchers, startOfDay, endOfDay, scope)
+			if sErr != nil {
+				errCh <- sErr
+			}
+		}()
+	}
 
 	// Pipeline 5: Yearly sales summary
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("daily sales year", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	if scope.headingYearSales {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("daily sales year", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		var yErr error
-		yearSaleMap, yErr = fetchSalesReportByYearForStaff(ctx, matchers)
-		if yErr != nil {
-			errCh <- yErr
-		}
-	}()
+			var yErr error
+			yearSaleMap, yErr = fetchSalesReportByYearForStaff(ctx, matchers)
+			if yErr != nil {
+				errCh <- yErr
+			}
+		}()
+	}
 
 	// Pipeline 6: Office visits count
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("daily office visits", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	if scope.headingOvOvt {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("daily office visits", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		var oErr error
-		tovMap, oErr = fetchTotalOfficeVisitsForStaff(ctx, matchers, startOfDay, endOfDay)
-		if oErr != nil {
-			errCh <- oErr
-		}
-	}()
+			var oErr error
+			tovMap, oErr = fetchTotalOfficeVisitsForStaff(ctx, matchers, startOfDay, endOfDay)
+			if oErr != nil {
+				errCh <- oErr
+			}
+		}()
+	}
 
 	wg.Wait()
 	close(errCh)
@@ -540,13 +692,8 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 	finalReport := make([]StaffDailyReport, len(staffList))
 	for i, s := range staffList {
 		leads := leadMap[s.EmployeeID]
-		var crmLeadCount, totalCrmLeadCount int64
-		if leads != nil {
-			crmLeadCount = leads.crmWebNewCount
-			totalCrmLeadCount = leads.crmTotalNewCount
-		}
-
 		buckets := dailyCallMap[s.EmployeeID]
+
 		var dilerDaily, crmDaily, advisorDaily, officeDaily []EveryDayReport
 		if buckets != nil {
 			dilerDaily = buckets.dialer
@@ -564,40 +711,70 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 			}
 		}
 
-		avyuktaDaily := avyuktaDailyByName[s.Name]
-		if avyuktaDaily == nil {
-			avyuktaDaily = makeEmptyDailySlice(dates)
+		row := StaffDailyReport{
+			Name:       s.Name,
+			Branch:     s.Branch,
+			EmployeeID: s.EmployeeID,
+			Profile:    s.Profile,
+			Device:     s.Device,
 		}
 
-		rAtt := attRange[s.Name]
-		tAtt := attTotal[s.Name]
-
-		finalReport[i] = StaffDailyReport{
-			Name:              s.Name,
-			Branch:            s.Branch,
-			EmployeeID:        s.EmployeeID,
-			Profile:           s.Profile,
-			Device:            s.Device,
-			CallCount:         callLogCountMap[s.EmployeeID] + avyuktaCountByName[s.Name],
-			Attendee:          rAtt.attendees,
-			TotalAttendee:     tAtt.attendees,
-			Registration:      rAtt.registration,
-			TotalRegistration: tAtt.registration,
-			Intrested:         rAtt.intrested,
-			TotalIntrested:    tAtt.intrested,
-			Sales:             ensureSalesMap(salesMap[s.Name]),
-			YearSale:          ensureYearSalesMap(yearSaleMap[s.Name]),
-			CRMSales:          ensureSalesMap(crmSalesMap[s.Name]),
-			CRMLeadsCount:     crmLeadCount,
-			TotalCrmLeadCount: totalCrmLeadCount,
-			Ov:                ovMap[s.Name],
-			Tov:               tovMap[s.Name],
-			DilerReport:       dilerDaily,
-			CRMReport:         crmDaily,
-			AdvisorReport:     advisorDaily,
-			AvyuktaReport:     avyuktaDaily,
-			OfficePhoneReport: officeDaily,
+		if scope.needsAnyCallRole() {
+			row.CallCount = int64Ptr(callLogCountMap[s.EmployeeID] + avyuktaCountByName[s.Name])
 		}
+		if scope.headingAttendees {
+			rAtt := attRange[s.Name]
+			tAtt := attTotal[s.Name]
+			row.Attendee = intPtr(rAtt.attendees)
+			row.TotalAttendee = intPtr(tAtt.attendees)
+			row.Registration = intPtr(rAtt.registration)
+			row.TotalRegistration = intPtr(tAtt.registration)
+			row.Intrested = intPtr(rAtt.intrested)
+			row.TotalIntrested = intPtr(tAtt.intrested)
+		}
+		if scope.headingSales {
+			row.Sales = ensureSalesMap(salesMap[s.Name])
+		}
+		if scope.headingYearSales {
+			row.YearSale = ensureYearSalesMap(yearSaleMap[s.Name])
+		}
+		if scope.headingCrm {
+			row.CRMSales = ensureSalesMap(crmSalesMap[s.Name])
+		}
+		if scope.headingTotalLeads {
+			var crmLeadCount, totalCrmLeadCount int64
+			if leads != nil {
+				crmLeadCount = leads.crmWebNewCount
+				totalCrmLeadCount = leads.crmTotalNewCount
+			}
+			row.CRMLeadsCount = int64Ptr(crmLeadCount)
+			row.TotalCrmLeadCount = int64Ptr(totalCrmLeadCount)
+		}
+		if scope.headingOvOvt {
+			row.Ov = int64Ptr(ovMap[s.Name])
+			row.Tov = int64Ptr(tovMap[s.Name])
+		}
+		if scope.roleFollowUp {
+			row.DilerReport = dailySlicePtr(dilerDaily)
+		}
+		if scope.roleCrm {
+			row.CRMReport = dailySlicePtr(crmDaily)
+		}
+		if scope.roleAdvisor {
+			row.AdvisorReport = dailySlicePtr(advisorDaily)
+		}
+		if scope.roleAvyukta {
+			avyuktaDaily := avyuktaDailyByName[s.Name]
+			if avyuktaDaily == nil {
+				avyuktaDaily = makeEmptyDailySlice(dates)
+			}
+			row.AvyuktaReport = dailySlicePtr(avyuktaDaily)
+		}
+		if scope.roleOther {
+			row.OfficePhoneReport = dailySlicePtr(officeDaily)
+		}
+
+		finalReport[i] = row
 	}
 
 	sortFinalDailyReports(finalReport)
@@ -764,7 +941,7 @@ func (m staffMatcher) containsLower(value string) bool {
 	return strings.Contains(strings.ToLower(value), m.lowerName)
 }
 
-func fetchLeadDataForChunk(ctx context.Context, empIDs []string, sem chan struct{}) (map[string]*staffLeadSets, error) {
+func fetchLeadDataForChunk(ctx context.Context, empIDs []string, sem chan struct{}, scope reportScope) (map[string]*staffLeadSets, error) {
 	leadMap := make(map[string]*staffLeadSets, len(empIDs))
 	for _, empID := range empIDs {
 		leadMap[empID] = &staffLeadSets{
@@ -775,7 +952,7 @@ func fetchLeadDataForChunk(ctx context.Context, empIDs []string, sem chan struct
 		}
 	}
 
-	if len(empIDs) == 0 {
+	if len(empIDs) == 0 || !scope.needsLeadData() {
 		return leadMap, nil
 	}
 
@@ -788,223 +965,246 @@ func fetchLeadDataForChunk(ctx context.Context, empIDs []string, sem chan struct
 		crmTotalCounts = make(map[string]int64, len(empIDs))
 	)
 
+	needAdvising := scope.roleAdvisor || scope.roleOther
+	needCrmPhones := scope.roleCrm || scope.roleOther
+	needCrmCounts := scope.headingTotalLeads
+	needCrmQuery := needCrmPhones || needCrmCounts
+	needDialerAndClients := scope.roleFollowUp || scope.roleOther
+
 	errCh := make(chan error, 4)
 	var wg sync.WaitGroup
 
 	// 1. Advising leads
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("advisingleads", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	if needAdvising {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("advisingleads", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		coll := config.GetCollection("ZoomDB", "advisingleads")
-		cursor, err := coll.Find(
-			ctx,
-			bson.M{"employeeid": bson.M{"$in": empIDs}},
-			options.Find().
-				SetProjection(bson.M{"_id": 0, "employeeid": 1, "phone1": 1, "phone2": 1, "phone3": 1, "phone4": 1}).
-				SetBatchSize(2000),
-		)
-		if err != nil {
-			errCh <- fmt.Errorf("advisingleads find: %w", err)
-			return
-		}
-		defer cursor.Close(ctx)
-
-		fields := []string{"phone1", "phone2", "phone3", "phone4"}
-		for cursor.Next(ctx) {
-			raw := cursor.Current
-			empID, ok := raw.Lookup("employeeid").StringValueOK()
-			if !ok || empID == "" {
-				continue
+			coll := config.GetCollection("ZoomDB", "advisingleads")
+			cursor, err := coll.Find(
+				ctx,
+				bson.M{"employeeid": bson.M{"$in": empIDs}},
+				options.Find().
+					SetProjection(bson.M{"_id": 0, "employeeid": 1, "phone1": 1, "phone2": 1, "phone3": 1, "phone4": 1}).
+					SetBatchSize(2000),
+			)
+			if err != nil {
+				errCh <- fmt.Errorf("advisingleads find: %w", err)
+				return
 			}
-			set := ensureSet(advisingPerEmp, empID)
-			for _, f := range fields {
-				if val, ok := raw.Lookup(f).StringValueOK(); ok && val != "" {
-					set[val] = struct{}{}
+			defer cursor.Close(ctx)
+
+			fields := []string{"phone1", "phone2", "phone3", "phone4"}
+			for cursor.Next(ctx) {
+				raw := cursor.Current
+				empID, ok := raw.Lookup("employeeid").StringValueOK()
+				if !ok || empID == "" {
+					continue
+				}
+				set := ensureSet(advisingPerEmp, empID)
+				for _, f := range fields {
+					if val, ok := raw.Lookup(f).StringValueOK(); ok && val != "" {
+						set[val] = struct{}{}
+					}
 				}
 			}
-		}
-		if err := cursor.Err(); err != nil {
-			errCh <- fmt.Errorf("advisingleads cursor: %w", err)
-		}
-	}()
+			if err := cursor.Err(); err != nil {
+				errCh <- fmt.Errorf("advisingleads cursor: %w", err)
+			}
+		}()
+	}
 
-	// 2. CRM leads (numbers + web/total new lead counts in one pass)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("crmleads", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
+	// 2. CRM leads (numbers + web/total new lead counts in one pass, scoped to required fields)
+	if needCrmQuery {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("crmleads", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-		queryKeys := make([]interface{}, 0, len(empIDs))
-		intToEmpIDs := make(map[int64][]string, len(empIDs))
-		strToEmpID := make(map[string]string, len(empIDs))
+			queryKeys := make([]interface{}, 0, len(empIDs))
+			intToEmpIDs := make(map[int64][]string, len(empIDs))
+			strToEmpID := make(map[string]string, len(empIDs))
 
-		for _, empID := range empIDs {
-			if parsed, err := strconv.ParseInt(empID, 10, 64); err == nil {
-				if _, exists := intToEmpIDs[parsed]; !exists {
-					queryKeys = append(queryKeys, parsed)
+			for _, empID := range empIDs {
+				if parsed, err := strconv.ParseInt(empID, 10, 64); err == nil {
+					if _, exists := intToEmpIDs[parsed]; !exists {
+						queryKeys = append(queryKeys, parsed)
+					}
+					intToEmpIDs[parsed] = append(intToEmpIDs[parsed], empID)
+				} else {
+					queryKeys = append(queryKeys, empID)
+					strToEmpID[empID] = empID
 				}
-				intToEmpIDs[parsed] = append(intToEmpIDs[parsed], empID)
+			}
+
+			if len(queryKeys) == 0 {
+				return
+			}
+
+			crmFilter := bson.M{"employeeid": bson.M{"$in": queryKeys}}
+			crmProjection := bson.M{"_id": 0, "employeeid": 1}
+			if needCrmPhones {
+				crmProjection["mobile"] = 1
+				crmProjection["home phone"] = 1
+				crmProjection["phone number"] = 1
 			} else {
-				queryKeys = append(queryKeys, empID)
-				strToEmpID[empID] = empID
+				crmFilter["lead"] = "new"
 			}
-		}
+			if needCrmCounts {
+				crmProjection["lead"] = 1
+				crmProjection["lead source"] = 1
+			}
 
-		if len(queryKeys) == 0 {
-			return
-		}
+			coll := config.GetCollection("ZoomDB", "crmleads")
+			cursor, err := coll.Find(
+				ctx,
+				crmFilter,
+				options.Find().
+					SetProjection(crmProjection).
+					SetBatchSize(2000),
+			)
+			if err != nil {
+				errCh <- fmt.Errorf("crmleads find: %w", err)
+				return
+			}
+			defer cursor.Close(ctx)
 
-		coll := config.GetCollection("ZoomDB", "crmleads")
-		cursor, err := coll.Find(
-			ctx,
-			bson.M{"employeeid": bson.M{"$in": queryKeys}},
-			options.Find().
-				SetProjection(bson.M{
-					"_id":          0,
-					"employeeid":   1,
-					"mobile":       1,
-					"home phone":   1,
-					"phone number": 1,
-					"lead":         1,
-					"lead source":  1,
-				}).
-				SetBatchSize(2000),
-		)
-		if err != nil {
-			errCh <- fmt.Errorf("crmleads find: %w", err)
-			return
-		}
-		defer cursor.Close(ctx)
+			phoneFields := []string{"mobile", "home phone", "phone number"}
+			for cursor.Next(ctx) {
+				raw := cursor.Current
+				var matchedEmpIDs []string
 
-		phoneFields := []string{"mobile", "home phone", "phone number"}
-		for cursor.Next(ctx) {
-			raw := cursor.Current
-			var matchedEmpIDs []string
+				empRV := raw.Lookup("employeeid")
+				if intID, ok := rawInt64Value(empRV); ok {
+					matchedEmpIDs = intToEmpIDs[intID]
+				} else if strID, ok := empRV.StringValueOK(); ok {
+					if mapped, exists := strToEmpID[strID]; exists {
+						matchedEmpIDs = []string{mapped}
+					}
+				}
+				if len(matchedEmpIDs) == 0 {
+					continue
+				}
 
-			empRV := raw.Lookup("employeeid")
-			if intID, ok := rawInt64Value(empRV); ok {
-				matchedEmpIDs = intToEmpIDs[intID]
-			} else if strID, ok := empRV.StringValueOK(); ok {
-				if mapped, exists := strToEmpID[strID]; exists {
-					matchedEmpIDs = []string{mapped}
+				var isNew, isWeb bool
+				if needCrmCounts {
+					leadVal, _ := raw.Lookup("lead").StringValueOK()
+					leadSourceVal, _ := raw.Lookup("lead source").StringValueOK()
+					isNew = leadVal == "new"
+					isWeb = isNew && strings.Contains(strings.ToLower(leadSourceVal), "web")
+				}
+
+				for _, empID := range matchedEmpIDs {
+					if needCrmPhones {
+						set := ensureSet(crmPerEmp, empID)
+						for _, f := range phoneFields {
+							if numStr := rawPhoneValue(raw.Lookup(f)); numStr != "" {
+								set[numStr] = struct{}{}
+							}
+						}
+					}
+					if needCrmCounts && isNew {
+						crmTotalCounts[empID]++
+						if isWeb {
+							crmWebCounts[empID]++
+						}
+					}
 				}
 			}
-			if len(matchedEmpIDs) == 0 {
-				continue
+			if err := cursor.Err(); err != nil {
+				errCh <- fmt.Errorf("crmleads cursor: %w", err)
 			}
+		}()
+	}
 
-			leadVal, _ := raw.Lookup("lead").StringValueOK()
-			leadSourceVal, _ := raw.Lookup("lead source").StringValueOK()
-			isNew := leadVal == "new"
-			isWeb := isNew && strings.Contains(strings.ToLower(leadSourceVal), "web")
+	// 3. Client / Zoom leads
+	if needDialerAndClients {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("clients", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
-			for _, empID := range matchedEmpIDs {
-				set := ensureSet(crmPerEmp, empID)
-				for _, f := range phoneFields {
+			coll := config.GetCollection("ZoomDB", "clients")
+			cursor, err := coll.Find(
+				ctx,
+				bson.M{"employeeId": bson.M{"$in": empIDs}},
+				options.Find().
+					SetProjection(bson.M{"_id": 0, "employeeId": 1, "follow_up": 1, "parentNumber": 1, "number": 1}).
+					SetBatchSize(2000),
+			)
+			if err != nil {
+				errCh <- fmt.Errorf("clients find: %w", err)
+				return
+			}
+			defer cursor.Close(ctx)
+
+			fields := []string{"follow_up", "parentNumber", "number"}
+			for cursor.Next(ctx) {
+				raw := cursor.Current
+				empID, ok := raw.Lookup("employeeId").StringValueOK()
+				if !ok || empID == "" {
+					continue
+				}
+				set := ensureSet(clientPerEmp, empID)
+				for _, f := range fields {
 					if numStr := rawPhoneValue(raw.Lookup(f)); numStr != "" {
 						set[numStr] = struct{}{}
 					}
 				}
-				if isNew {
-					crmTotalCounts[empID]++
-					if isWeb {
-						crmWebCounts[empID]++
+			}
+			if err := cursor.Err(); err != nil {
+				errCh <- fmt.Errorf("clients cursor: %w", err)
+			}
+		}()
+
+		// 4. Dialer leads
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer recoverGoroutine("dialerleads", errCh)
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			coll := config.GetCollection("ZoomDB", "dialerleads")
+			cursor, err := coll.Find(
+				ctx,
+				bson.M{"employeeid": bson.M{"$in": empIDs}},
+				options.Find().
+					SetProjection(bson.M{"_id": 0, "employeeid": 1, "mobile": 1, "home phone": 1, "phone number": 1}).
+					SetBatchSize(2000),
+			)
+			if err != nil {
+				errCh <- fmt.Errorf("dialerleads find: %w", err)
+				return
+			}
+			defer cursor.Close(ctx)
+
+			fields := []string{"mobile", "home phone", "phone number"}
+			for cursor.Next(ctx) {
+				raw := cursor.Current
+				empID, ok := raw.Lookup("employeeid").StringValueOK()
+				if !ok || empID == "" {
+					continue
+				}
+				set := ensureSet(dialerPerEmp, empID)
+				for _, f := range fields {
+					if numStr := rawDialerPhoneValue(raw.Lookup(f)); numStr != "" {
+						set[numStr] = struct{}{}
 					}
 				}
 			}
-		}
-		if err := cursor.Err(); err != nil {
-			errCh <- fmt.Errorf("crmleads cursor: %w", err)
-		}
-	}()
-
-	// 3. Client / Zoom leads
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("clients", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
-
-		coll := config.GetCollection("ZoomDB", "clients")
-		cursor, err := coll.Find(
-			ctx,
-			bson.M{"employeeId": bson.M{"$in": empIDs}},
-			options.Find().
-				SetProjection(bson.M{"_id": 0, "employeeId": 1, "follow_up": 1, "parentNumber": 1, "number": 1}).
-				SetBatchSize(2000),
-		)
-		if err != nil {
-			errCh <- fmt.Errorf("clients find: %w", err)
-			return
-		}
-		defer cursor.Close(ctx)
-
-		fields := []string{"follow_up", "parentNumber", "number"}
-		for cursor.Next(ctx) {
-			raw := cursor.Current
-			empID, ok := raw.Lookup("employeeId").StringValueOK()
-			if !ok || empID == "" {
-				continue
+			if err := cursor.Err(); err != nil {
+				errCh <- fmt.Errorf("dialerleads cursor: %w", err)
 			}
-			set := ensureSet(clientPerEmp, empID)
-			for _, f := range fields {
-				if numStr := rawPhoneValue(raw.Lookup(f)); numStr != "" {
-					set[numStr] = struct{}{}
-				}
-			}
-		}
-		if err := cursor.Err(); err != nil {
-			errCh <- fmt.Errorf("clients cursor: %w", err)
-		}
-	}()
-
-	// 4. Dialer leads
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer recoverGoroutine("dialerleads", errCh)
-		sem <- struct{}{}
-		defer func() { <-sem }()
-
-		coll := config.GetCollection("ZoomDB", "dialerleads")
-		cursor, err := coll.Find(
-			ctx,
-			bson.M{"employeeid": bson.M{"$in": empIDs}},
-			options.Find().
-				SetProjection(bson.M{"_id": 0, "employeeid": 1, "mobile": 1, "home phone": 1, "phone number": 1}).
-				SetBatchSize(2000),
-		)
-		if err != nil {
-			errCh <- fmt.Errorf("dialerleads find: %w", err)
-			return
-		}
-		defer cursor.Close(ctx)
-
-		fields := []string{"mobile", "home phone", "phone number"}
-		for cursor.Next(ctx) {
-			raw := cursor.Current
-			empID, ok := raw.Lookup("employeeid").StringValueOK()
-			if !ok || empID == "" {
-				continue
-			}
-			set := ensureSet(dialerPerEmp, empID)
-			for _, f := range fields {
-				if numStr := rawDialerPhoneValue(raw.Lookup(f)); numStr != "" {
-					set[numStr] = struct{}{}
-				}
-			}
-		}
-		if err := cursor.Err(); err != nil {
-			errCh <- fmt.Errorf("dialerleads cursor: %w", err)
-		}
-	}()
+		}()
+	}
 
 	wg.Wait()
 	close(errCh)
@@ -1015,24 +1215,42 @@ func fetchLeadDataForChunk(ctx context.Context, empIDs []string, sem chan struct
 
 	for _, empID := range empIDs {
 		entry := leadMap[empID]
-		entry.crmWebNewCount = crmWebCounts[empID]
-		entry.crmTotalNewCount = crmTotalCounts[empID]
+		if scope.headingTotalLeads {
+			entry.crmWebNewCount = crmWebCounts[empID]
+			entry.crmTotalNewCount = crmTotalCounts[empID]
+		}
 
 		for num := range advisingPerEmp[empID] {
-			entry.advisingSet[num] = struct{}{}
-			entry.officeKnownSet[num] = struct{}{}
+			if scope.roleAdvisor {
+				entry.advisingSet[num] = struct{}{}
+			}
+			if scope.roleOther {
+				entry.officeKnownSet[num] = struct{}{}
+			}
 		}
 		for num := range crmPerEmp[empID] {
-			entry.crmSet[num] = struct{}{}
-			entry.officeKnownSet[num] = struct{}{}
+			if scope.roleCrm {
+				entry.crmSet[num] = struct{}{}
+			}
+			if scope.roleOther {
+				entry.officeKnownSet[num] = struct{}{}
+			}
 		}
 		for num := range clientPerEmp[empID] {
-			entry.dialerSet[num] = struct{}{}
-			entry.officeKnownSet[num] = struct{}{}
+			if scope.roleFollowUp {
+				entry.dialerSet[num] = struct{}{}
+			}
+			if scope.roleOther {
+				entry.officeKnownSet[num] = struct{}{}
+			}
 		}
 		for num := range dialerPerEmp[empID] {
-			entry.dialerSet[num] = struct{}{}
-			entry.officeKnownSet[num] = struct{}{}
+			if scope.roleFollowUp {
+				entry.dialerSet[num] = struct{}{}
+			}
+			if scope.roleOther {
+				entry.officeKnownSet[num] = struct{}{}
+			}
 		}
 	}
 
@@ -1045,13 +1263,14 @@ func fetchOverallCallLogsForChunk(
 	deviceByEmp map[string]bool,
 	leadMap map[string]*staffLeadSets,
 	start, end time.Time,
+	scope reportScope,
 ) (map[string]*staffCallBlocks, error) {
 	blocks := make(map[string]*staffCallBlocks, len(empIDs))
 	for _, empID := range empIDs {
 		blocks[empID] = &staffCallBlocks{}
 	}
 
-	if len(empIDs) == 0 {
+	if len(empIDs) == 0 || !scope.needsPhoneCallLogs() {
 		return blocks, nil
 	}
 
@@ -1089,16 +1308,22 @@ func fetchOverallCallLogsForChunk(
 		ts, _ := raw.Lookup("timestamp").TimeOK()
 		dur := rawIntDuration(raw.Lookup("duration"))
 
-		if _, exists := leads.dialerSet[phone]; exists {
-			blk.dialer.addCall(ts, dur, true, raw)
+		if scope.roleFollowUp {
+			if _, exists := leads.dialerSet[phone]; exists {
+				blk.dialer.addCall(ts, dur, true, raw)
+			}
 		}
-		if _, exists := leads.crmSet[phone]; exists {
-			blk.crm.addCall(ts, dur, true, raw)
+		if scope.roleCrm {
+			if _, exists := leads.crmSet[phone]; exists {
+				blk.crm.addCall(ts, dur, true, raw)
+			}
 		}
-		if _, exists := leads.advisingSet[phone]; exists {
-			blk.advisor.addCall(ts, dur, true, raw)
+		if scope.roleAdvisor {
+			if _, exists := leads.advisingSet[phone]; exists {
+				blk.advisor.addCall(ts, dur, true, raw)
+			}
 		}
-		if deviceByEmp[empID] {
+		if scope.roleOther && deviceByEmp[empID] {
 			if _, known := leads.officeKnownSet[phone]; !known {
 				blk.office.addCall(ts, dur, true, raw)
 			}
@@ -1120,24 +1345,35 @@ func fetchDailyCallLogsForChunk(
 	start, end time.Time,
 	dates []string,
 	dateIdx map[string]int,
+	scope reportScope,
 ) (map[string]*staffDailyBuckets, map[string]int64, error) {
 	dailyMap := make(map[string]*staffDailyBuckets, len(empIDs))
 	countMap := make(map[string]int64, len(empIDs))
 
 	for _, empID := range empIDs {
 		officeSlice := []EveryDayReport{}
-		if deviceByEmp[empID] {
+		if scope.roleOther && deviceByEmp[empID] {
 			officeSlice = makeEmptyDailySlice(dates)
 		}
+		var dialerSlice, crmSlice, advisorSlice []EveryDayReport
+		if scope.roleFollowUp {
+			dialerSlice = makeEmptyDailySlice(dates)
+		}
+		if scope.roleCrm {
+			crmSlice = makeEmptyDailySlice(dates)
+		}
+		if scope.roleAdvisor {
+			advisorSlice = makeEmptyDailySlice(dates)
+		}
 		dailyMap[empID] = &staffDailyBuckets{
-			dialer:  makeEmptyDailySlice(dates),
-			crm:     makeEmptyDailySlice(dates),
-			advisor: makeEmptyDailySlice(dates),
+			dialer:  dialerSlice,
+			crm:     crmSlice,
+			advisor: advisorSlice,
 			office:  officeSlice,
 		}
 	}
 
-	if len(empIDs) == 0 {
+	if len(empIDs) == 0 || !scope.needsPhoneCallLogs() {
 		return dailyMap, countMap, nil
 	}
 
@@ -1162,6 +1398,8 @@ func fetchDailyCallLogsForChunk(
 	}
 	defer cursor.Close(ctx)
 
+	allPhoneRoles := scope.allPhoneCallRoles()
+
 	for cursor.Next(ctx) {
 		raw := cursor.Current
 		empID, ok := raw.Lookup("employeeId").StringValueOK()
@@ -1179,9 +1417,22 @@ func fetchDailyCallLogsForChunk(
 		dur := rawIntDuration(raw.Lookup("duration"))
 
 		hasDevice := deviceByEmp[empID]
+		_, inDialer := leads.dialerSet[phone]
+		_, inCrm := leads.crmSet[phone]
+		_, inAdvisor := leads.advisingSet[phone]
 		_, isKnown := leads.officeKnownSet[phone]
-		if hasDevice || isKnown {
-			countMap[empID]++
+
+		if allPhoneRoles {
+			if hasDevice || isKnown {
+				countMap[empID]++
+			}
+		} else {
+			if (scope.roleFollowUp && inDialer) ||
+				(scope.roleCrm && inCrm) ||
+				(scope.roleAdvisor && inAdvisor) ||
+				(scope.roleOther && hasDevice && !isKnown) {
+				countMap[empID]++
+			}
 		}
 
 		if !hasTS {
@@ -1192,16 +1443,16 @@ func fetchDailyCallLogsForChunk(
 			continue
 		}
 
-		if _, exists := leads.dialerSet[phone]; exists {
+		if scope.roleFollowUp && inDialer {
 			addDailyMetric(&buckets.dialer[idx], dur)
 		}
-		if _, exists := leads.crmSet[phone]; exists {
+		if scope.roleCrm && inCrm {
 			addDailyMetric(&buckets.crm[idx], dur)
 		}
-		if _, exists := leads.advisingSet[phone]; exists {
+		if scope.roleAdvisor && inAdvisor {
 			addDailyMetric(&buckets.advisor[idx], dur)
 		}
-		if hasDevice && !isKnown {
+		if scope.roleOther && hasDevice && !isKnown {
 			addDailyMetric(&buckets.office[idx], dur)
 		}
 	}
@@ -1427,17 +1678,22 @@ func fetchSalesMetricsForRange(
 	ctx context.Context,
 	matchers []staffMatcher,
 	start, end time.Time,
+	scope reportScope,
 ) (map[string]map[string]int, map[string]map[string]int, map[string]int64, error) {
 	salesMap := make(map[string]map[string]int, len(matchers))
 	crmSalesMap := make(map[string]map[string]int, len(matchers))
 	ovMap := make(map[string]int64, len(matchers))
 
 	for _, m := range matchers {
-		salesMap[m.name] = map[string]int{"L1": 0, "L2L3": 0}
-		crmSalesMap[m.name] = map[string]int{"L1": 0, "L2L3": 0}
+		if scope.headingSales {
+			salesMap[m.name] = map[string]int{"L1": 0, "L2L3": 0}
+		}
+		if scope.headingCrm {
+			crmSalesMap[m.name] = map[string]int{"L1": 0, "L2L3": 0}
+		}
 	}
 
-	if len(matchers) == 0 {
+	if len(matchers) == 0 || !scope.needsSalesRange() {
 		return salesMap, crmSalesMap, ovMap, nil
 	}
 
@@ -1463,19 +1719,23 @@ func fetchSalesMetricsForRange(
 			continue
 		}
 
-		l2l3HasOV := strings.Contains(strings.ToLower(l2l3), "ov")
+		l2l3HasOV := scope.headingOvOvt && strings.Contains(strings.ToLower(l2l3), "ov")
 		for _, m := range matchers {
-			if m.containsLower(l1) {
-				salesMap[m.name]["L1"]++
+			if scope.headingSales {
+				if m.containsLower(l1) {
+					salesMap[m.name]["L1"]++
+				}
+				if m.containsLower(l2l3) {
+					salesMap[m.name]["L2L3"]++
+				}
 			}
-			if m.containsLower(l2l3) {
-				salesMap[m.name]["L2L3"]++
-			}
-			if isValidCRMMatch(l1, m.name) {
-				crmSalesMap[m.name]["L1"]++
-			}
-			if isValidCRMMatch(l2l3, m.name) {
-				crmSalesMap[m.name]["L2L3"]++
+			if scope.headingCrm {
+				if isValidCRMMatch(l1, m.name) {
+					crmSalesMap[m.name]["L1"]++
+				}
+				if isValidCRMMatch(l2l3, m.name) {
+					crmSalesMap[m.name]["L2L3"]++
+				}
 			}
 			if l2l3HasOV && m.matches(l2l3) {
 				ovMap[m.name]++
