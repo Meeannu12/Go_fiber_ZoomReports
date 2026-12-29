@@ -124,7 +124,7 @@ func EnsureReportIndexes() {
 	}
 
 	for _, spec := range specs {
-		coll := GetCollection("ZoomDB", spec.collection)
+		coll := GetCollection("myapp", spec.collection)
 		if hasIndexWithPrefix(ctx, coll, spec.keys) {
 			continue
 		}
