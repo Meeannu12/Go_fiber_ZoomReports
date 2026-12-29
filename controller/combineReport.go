@@ -217,6 +217,31 @@ func parseReportScope(c *fiber.Ctx) reportScope {
 	return parseReportScopeParams(c.Query("headings"), c.Query("roles"))
 }
 
+func parseBranchFilter(c *fiber.Ctx) (branches []string, allowNone bool) {
+	raw := strings.TrimSpace(strings.ToLower(c.Query("branches")))
+	if raw == "" || raw == "all" {
+		return nil, false
+	}
+	if raw == "none" {
+		return nil, true
+	}
+	seen := make(map[string]struct{})
+	for _, part := range strings.Split(raw, ",") {
+		b := strings.TrimSpace(part)
+		if b == "" {
+			continue
+		}
+		if _, ok := seen[b]; !ok {
+			seen[b] = struct{}{}
+			branches = append(branches, b)
+		}
+	}
+	if len(branches) == 0 {
+		return nil, true
+	}
+	return branches, false
+}
+
 func (s reportScope) needsLeadData() bool {
 	return s.roleAdvisor || s.roleFollowUp || s.roleCrm || s.roleOther || s.headingTotalLeads
 }
@@ -267,10 +292,18 @@ func GetCombineReport(c *fiber.Ctx) error {
 	limit, page := parsePaginationParams(c)
 	empFilter := c.Query("employeeId")
 	scope := parseReportScope(c)
+	branches, allowNone := parseBranchFilter(c)
+
+	if allowNone {
+		if limit > 0 {
+			setPaginationHeaders(c, 0, page, limit)
+		}
+		return c.JSON([]StaffReport{})
+	}
 
 	ctx := context.Background()
 
-	staffList, totalStaff, err := fetchStaffChunk(ctx, empFilter, page, limit)
+	staffList, totalStaff, err := fetchStaffChunk(ctx, empFilter, branches, page, limit)
 	if err != nil {
 		fmt.Println("❌ Error fetching staff:", err)
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch staff: " + err.Error()})
@@ -523,10 +556,18 @@ func DayByReportEveryStaff(c *fiber.Ctx) error {
 	limit, page := parsePaginationParams(c)
 	empFilter := c.Query("employeeId")
 	scope := parseReportScope(c)
+	branches, allowNone := parseBranchFilter(c)
+
+	if allowNone {
+		if limit > 0 {
+			setPaginationHeaders(c, 0, page, limit)
+		}
+		return c.JSON([]StaffDailyReport{})
+	}
 
 	ctx := context.Background()
 
-	staffList, totalStaff, err := fetchStaffChunk(ctx, empFilter, page, limit)
+	staffList, totalStaff, err := fetchStaffChunk(ctx, empFilter, branches, page, limit)
 	if err != nil {
 		fmt.Println("❌ Error fetching staff:", err)
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to fetch staff: " + err.Error()})
@@ -813,7 +854,7 @@ func setPaginationHeaders(c *fiber.Ctx, totalStaff, page, limit int) {
 	c.Set("X-Chunk-Size", strconv.Itoa(limit))
 }
 
-func fetchStaffChunk(ctx context.Context, empFilter string, page, limit int) ([]models.Staff, int, error) {
+func fetchStaffChunk(ctx context.Context, empFilter string, allowedBranches []string, page, limit int) ([]models.Staff, int, error) {
 	staffCollection := config.GetCollection("ZoomDB", "staffs")
 
 	totalInCollection, _ := staffCollection.EstimatedDocumentCount(ctx)
@@ -833,6 +874,9 @@ func fetchStaffChunk(ctx context.Context, empFilter string, page, limit int) ([]
 	}
 	if empFilter != "" {
 		filter["employeeId"] = empFilter
+	}
+	if len(allowedBranches) > 0 {
+		filter["branch"] = bson.M{"$in": allowedBranches}
 	}
 
 	cursor, err := staffCollection.Find(ctx, filter, findOptions)
