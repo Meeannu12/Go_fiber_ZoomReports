@@ -870,7 +870,7 @@ func fetchStaffChunk(ctx context.Context, empFilter string, allowedBranches []st
 	})
 
 	filter := bson.M{
-		"role": bson.M{"$ne": "block"},
+		"role": bson.M{"$nin": []string{"block", "admin"}},
 	}
 	if empFilter != "" {
 		filter["employeeId"] = empFilter
